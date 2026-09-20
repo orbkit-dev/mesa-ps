@@ -1,0 +1,77 @@
+# ZLIBConfig.cmake - find_package(ZLIB) for the PlayStation 4.
+#
+#   find_package(ZLIB REQUIRED)
+#   target_link_libraries(mygame PRIVATE ZLIB::ZLIB)
+#
+# Those two lines are what a project already has for Linux, macOS and Windows, and this file exists
+# so that they keep working here with no PS4 arm beside them.
+#
+# ⚠ HAND-WRITTEN, BECAUSE UPSTREAM zlib 1.3.1 SHIPS NO CONFIG PACKAGE. Its own CMakeLists.txt
+# installs a zlib.pc and nothing else, and its meson build - the one that actually produced the
+# archive in this prefix - installs a zlib.pc and two headers. So unlike SDL2's package, which
+# configures UPSTREAM'S SDL2Config.cmake.in because one exists, there is nothing here to configure.
+# The names below are therefore not invented: they are the ones CMake's OWN FindZLIB module
+# publishes, because the consumers this file exists for were written against that module and read
+# ZLIB_INCLUDE_DIRS and ZLIB_LIBRARIES as often as they read the target.
+#
+# ⚠ THIS FILE IS REACHED BECAUSE THE KIT'S TOOLCHAIN SETS CMAKE_FIND_PACKAGE_PREFER_CONFIG, AND IT
+# IS NOT WHAT MAKES find_package(ZLIB) WORK. Measured 2026-09-20 against this prefix: with MODULE
+# mode first, CMake's own FindZLIB finds include/zlib.h and lib/libz.a under the standard names,
+# prints `Found ZLIB: <prefix>/lib/libz.a (found version "1.3.1")`, and produces a byte-identical
+# executable. The header and the name are the load-bearing half of this portlib; this file decides
+# only WHICH package answered - ZLIB_CONFIG set and a STATIC_LIBRARY target with a checked
+# IMPORTED_LOCATION, against FindZLIB's UNKNOWN_LIBRARY and no refusal if lib/ was staged short.
+#
+# ⚠ THE ARCHIVE IS MESA'S zlib WRAP, AND IT IS ALSO INSIDE OrbisMesa::GL's ARCHIVE GROUP. One file,
+# two packages: build-support/orbis/portlib/CMakeLists.txt installs it once as lib/libz.a, the Mesa
+# group names it, and this target names the same path. A consumer that links SDL2::SDL2 (which
+# carries OrbisMesa::GL) and ZLIB::ZLIB therefore has libz.a on its link line twice, which resolves
+# - archive members are extracted lazily and once, and the group carries
+# -Wl,--allow-multiple-definition anyway. package-consumer's consumer_gl_zlib is that case, built.
+
+@PACKAGE_INIT@
+
+set(ZLIB_VERSION_STRING "@ORBIS_ZLIB_VERSION@")
+set(ZLIB_VERSION        "@ORBIS_ZLIB_VERSION@")
+# FindZLIB publishes the three components separately and real consumers test them - CMake's own
+# FindFreetype compares ZLIB_VERSION_MAJOR, and libpng's build reads all three. Split here rather
+# than recorded as three more @-substitutions, so there is one place the version can come from.
+if(ZLIB_VERSION_STRING MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+  set(ZLIB_VERSION_MAJOR "${CMAKE_MATCH_1}")
+  set(ZLIB_VERSION_MINOR "${CMAKE_MATCH_2}")
+  set(ZLIB_VERSION_PATCH "${CMAKE_MATCH_3}")
+  set(ZLIB_VERSION_TWEAK "")
+endif()
+
+set_and_check(ZLIB_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_FULL_INCLUDEDIR@")
+set_and_check(_zlib_libdir     "@PACKAGE_CMAKE_INSTALL_FULL_LIBDIR@")
+set(ZLIB_INCLUDE_DIRS "${ZLIB_INCLUDE_DIR}")
+set(ZLIB_LIBRARY  "${_zlib_libdir}/libz.a")
+
+# ⚠ THE ARCHIVE IS CHECKED HERE, NOT DISCOVERED AT LINK TIME - the same rule OrbisMesaConfig.cmake
+# follows for its five. A prefix staged into a bundle and unpacked with lib/ short one file would
+# otherwise configure clean and fail in the middle of a stranger's link.
+if(NOT EXISTS "${ZLIB_LIBRARY}")
+  set(ZLIB_FOUND FALSE)
+  set(ZLIB_NOT_FOUND_MESSAGE
+      "the ZLIB package at ${CMAKE_CURRENT_LIST_DIR} names ${ZLIB_LIBRARY}, which does not exist. \
+This prefix is incomplete - it was staged or copied without lib/.")
+  return()
+endif()
+set(ZLIB_LIBRARIES "${ZLIB_LIBRARY}")
+
+if(NOT TARGET ZLIB::ZLIB)
+  add_library(ZLIB::ZLIB STATIC IMPORTED)
+  set_target_properties(ZLIB::ZLIB PROPERTIES
+    IMPORTED_LOCATION "${ZLIB_LIBRARY}"
+    IMPORTED_LINK_INTERFACE_LANGUAGES "C"
+    # ⚠ -I, NOT SYSTEM. The prefix's include/ has to be searched AHEAD of every -isystem the
+    # toolchain file adds, for the reason Mesa's headers are: the SDK's include tree is another
+    # vendor's and a header of the same name there would win a system search. Same shape as
+    # OrbisMesa's INTERFACE_INCLUDE_DIRECTORIES.
+    INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_INCLUDE_DIR}")
+endif()
+
+unset(_zlib_libdir)
+
+check_required_components(ZLIB)

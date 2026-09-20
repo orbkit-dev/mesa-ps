@@ -101,16 +101,62 @@ if(_n GREATER 1)
   message(FATAL_ERROR "more than one subprojects/zlib-*/libz.a under ${ORBIS_MESA_BUILD}: ${_om_zlib_all}")
 elseif(_n EQUAL 1)
   list(GET _om_zlib_all 0 _om_zlib)
-  # ⚠ INSTALLED AS libmesa_zlib.a, NOT libz.a, AND THAT IS DELIBERATE. Named libz.a it would sit in
-  # the one prefix that CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY points find_library() at, so a
-  # stranger's find_package(ZLIB) would find the library, fail to find zlib.h - which this package
-  # does not install, because Mesa's wrap is not a zlib portlib - and report "missing:
-  # ZLIB_INCLUDE_DIR" about a half-package we invented. PORTLIBS.md lists zlib as the second portlib
-  # candidate; when it exists it will own that name.
-  set(ORBIS_MESA_ZLIB_NAME "libmesa_zlib.a")
+  # ⚠ IT IS libz.a AGAIN SINCE 2026-09-20, AND THE RENAME THAT USED TO BE HERE IS WHY. Until this
+  # commit the archive was installed as libmesa_zlib.a, because named libz.a it sits in the one
+  # prefix CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY points find_library() at - so a stranger's
+  # find_package(ZLIB) would find the LIBRARY, miss zlib.h, and report "missing: ZLIB_INCLUDE_DIR"
+  # about a half-package we had invented. The name comes back together with the header and the
+  # ZLIB config package below, and not one line before: the two are the same change, and splitting
+  # them re-creates exactly the half-package the old name existed to avoid.
+  set(ORBIS_MESA_ZLIB_NAME "libz.a")
+
+  # ⚠ THE HEADERS COME OUT OF THE WRAP DIRECTORY THE ARCHIVE'S OWN PATH NAMES, NOT OUT OF A SECOND
+  # GLOB. meson extracts zlib-<version>/ into <mesa>/subprojects and builds it into
+  # <build>/subprojects/zlib-<version>/, so that directory name IS the pairing between this archive
+  # and the header tree it was compiled from. Deriving the source any other way - a second glob, a
+  # hard-coded 1.3.1 - is how a prefix ends up with libz.a from one wrap and zlib.h from another,
+  # which compiles, links, and differs by a struct field.
+  get_filename_component(_om_zlib_dirname "${_om_zlib}" DIRECTORY)
+  get_filename_component(_om_zlib_dirname "${_om_zlib_dirname}" NAME)
+  set(ORBIS_ZLIB_SRC "${MESA_DIR}/subprojects/${_om_zlib_dirname}")
+  if(NOT EXISTS "${ORBIS_ZLIB_SRC}/zlib.h" OR NOT EXISTS "${ORBIS_ZLIB_SRC}/zconf.h")
+    message(FATAL_ERROR
+      "found ${_om_zlib} but no zlib.h and zconf.h in ${ORBIS_ZLIB_SRC}.\n"
+      "The archive is installed as libz.a, and libz.a with no header beside it is the half-package "
+      "find_package(ZLIB) reports as 'missing: ZLIB_INCLUDE_DIR'. Restore the wrap source (meson "
+      "subprojects download) or build Mesa with -Dshader-cache=disabled, which produces no zlib "
+      "archive at all and packages fine without one.")
+  endif()
+  # ⚠ zconf.h IS THE CHECKED-IN ONE AND MUST NOT BE TAKEN FROM A GENERATED COPY. zlib ships zconf.h,
+  # zconf.h.in and zconf.h.cmakein side by side; its autotools configure and its own CMakeLists both
+  # WRITE a zconf.h out of the .in, and meson does neither - subprojects/zlib-<v>/meson.build says
+  # `headers = files('zconf.h', 'zlib.h')` and installs those two verbatim. So the checked-in zconf.h
+  # is the one every object in this archive compiled against. A zconf.h.cmakein substituted here
+  # would carry a different Z_HAVE_UNISTD_H from the one the archive was built with.
+  #
+  # ⚠ AND NOTHING HERE PROPAGATES meson's -D_LARGEFILE64_SOURCE, DELIBERATELY. That project argument
+  # gives zconf.h its Z_LARGE64 arm, which in zlib.h renames gzopen to gzopen64 and gzseek to
+  # gzseek64 IN THE CONSUMER. Measured 2026-09-20 with llvm-nm over this archive: both spellings of
+  # all six pairs are defined (gzopen/gzopen64, gzseek/gzseek64, gztell/gztell64,
+  # gzoffset/gzoffset64, adler32_combine/64, crc32_combine/64), so a consumer compiled without the
+  # macro links either way, and z_off_t is off_t, which is 64-bit on this target down both arms.
+  # Upstream's own meson-generated zlib.pc carries no such Cflags; a package that added one would be
+  # handing every consumer a define upstream does not.
+  file(STRINGS "${ORBIS_ZLIB_SRC}/zlib.h" _om_zlib_ver REGEX "^#define ZLIB_VERSION ")
+  if(NOT _om_zlib_ver MATCHES "\"([0-9]+\\.[0-9]+\\.[0-9]+)")
+    message(FATAL_ERROR
+      "cannot read ZLIB_VERSION out of ${ORBIS_ZLIB_SRC}/zlib.h. The package's version is read from "
+      "the header the archive was compiled from and nothing here may guess it - the same rule the "
+      "Mesa version below follows, and for the same reason: a number typed into this file is a "
+      "number the next wrap bump leaves behind.")
+  endif()
+  set(ORBIS_ZLIB_VERSION "${CMAKE_MATCH_1}")
+  unset(_om_zlib_ver)
+  unset(_om_zlib_dirname)
 else()
   set(_om_zlib "")
   set(ORBIS_MESA_ZLIB_NAME "")
+  set(ORBIS_ZLIB_SRC "")
   message(STATUS "OrbisMesa: no subprojects/zlib-*/libz.a - packaging without it (shader cache off)")
 endif()
 
@@ -274,6 +320,88 @@ foreach(_alias egl glesv2 glesv1_cm)
   list(APPEND _om_pcs "${CMAKE_CURRENT_BINARY_DIR}/${_alias}.pc")
 endforeach()
 install(FILES ${_om_pcs} DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+
+# ============================================================================ zlib, as a PORTLIB
+#
+# The second package this directory installs, and the only one whose name was not invented here:
+# find_package(ZLIB) and `pkg-config zlib` are spellings CMake and thousands of build systems
+# already write, and a prefix that answers them is a prefix a stranger's CMakeLists.txt needs no PS4
+# arm for. sonic3air's CMakeLists.txt:73 globs $ORBIS_MESA_BUILD/subprojects/zlib-*/libz.a today;
+# this is what that glob becomes.
+#
+# ⚠ IT IS INSTALLED BY THE MESA PORTLIB BECAUSE MESA IS WHERE THE ARCHIVE COMES FROM, and the
+# alternative was worse. A separate CMake project would have to name the same build tree, read the
+# same wrap directory and install a SECOND copy of the same 135 KB archive under a second name - and
+# then the OrbisMesa group would link one copy and ZLIB::ZLIB the other, which is two archives that
+# are equal today and drift the first time somebody rebuilds one of them. One archive, one name, two
+# packages around it: OrbisMesa::GL has libz.a inside its group, ZLIB::ZLIB is the same file.
+#
+# ⚠ AND A CONSUMER LINKING BOTH IS THE NORMAL CASE, NOT AN EDGE ONE. A game linking SDL2::SDL2 gets
+# OrbisMesa::GL's group, which contains libz.a, and then writes find_package(ZLIB) for its own save
+# files - so libz.a appears twice on one link line. That resolves: an archive member is extracted
+# lazily and once, the group already carries -Wl,--allow-multiple-definition, and
+# test/package-consumer's consumer_gl_zlib is the case that links both in that order and is measured.
+#
+# ⚠ AND THE HEADER, NOT THE CONFIG FILE, IS THE LOAD-BEARING HALF - MEASURED, AGAINST WHAT
+# PORTLIBS.md PREDICTED. The plan said zlib would need CMAKE_FIND_PACKAGE_PREFER_CONFIG in the
+# toolchain to be reachable at all. It does not: with the header and the archive in the prefix under
+# their standard names, CMake's OWN FindZLIB probes CMAKE_FIND_ROOT_PATH and reports
+# `Found ZLIB: <prefix>/lib/libz.a (found version "1.3.1")`, and both modes linked a byte-identical
+# 1,077,480-byte executable on 2026-09-20. The toolchain line is set anyway and for a different
+# reason - it decides WHICH package answers, and the OpenGL/Vulkan compatibility spellings queued
+# after this one genuinely cannot be reached without it.
+if(_om_zlib)
+  # Beside Mesa's own headers, at the top of include/, because that is where a consumer's
+  # `#include <zlib.h>` looks and where upstream's `install_headers(headers)` puts them.
+  install(FILES "${ORBIS_ZLIB_SRC}/zlib.h" "${ORBIS_ZLIB_SRC}/zconf.h"
+          DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+
+  # zlib's licence is not Mesa's, so it gets its own directory under share/licenses rather than
+  # being folded into orbis-mesa/ - the same rule the bundle's ledger follows, one component one
+  # entry. LICENSE.build is the wrapdb patch's own licence and travels with the meson.build that
+  # produced this archive.
+  install(FILES "${ORBIS_ZLIB_SRC}/LICENSE"
+          DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/zlib")
+  if(EXISTS "${ORBIS_ZLIB_SRC}/LICENSE.build")
+    install(FILES "${ORBIS_ZLIB_SRC}/LICENSE.build"
+            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/zlib")
+  endif()
+
+  # ⚠ lib/cmake/ZLIB/ZLIBConfig.cmake, AND BOTH SPELLINGS MATTER. find_package(ZLIB) in config mode
+  # searches <prefix>/lib/cmake/ZLIB (the package name, case preserved) for ZLIBConfig.cmake or
+  # zlib-config.cmake. A directory named zlib/ with a file named ZLIBConfig.cmake in it is a package
+  # CMake does not find, and the failure is indistinguishable from not having installed it.
+  set(ORBIS_ZLIB_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/ZLIB"
+      CACHE STRING "where ZLIBConfig.cmake is installed, relative to the prefix")
+  configure_package_config_file("${CMAKE_CURRENT_LIST_DIR}/ZLIBConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/ZLIBConfig.cmake"
+    PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR CMAKE_INSTALL_FULL_LIBDIR
+    INSTALL_DESTINATION "${ORBIS_ZLIB_INSTALL_CMAKEDIR}")
+  # ⚠ SameMajorVersion, NOT SameMinorVersion LIKE MESA'S. zlib keeps its ABI across the whole 1.x
+  # series by policy and every consumer in the wild writes find_package(ZLIB 1.2) or no version at
+  # all; SameMinorVersion here would refuse find_package(ZLIB 1.2.11) against the 1.3.1 in this
+  # prefix, which is a refusal upstream zlib does not make and nobody would understand.
+  write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/ZLIBConfigVersion.cmake"
+    VERSION "${ORBIS_ZLIB_VERSION}"
+    COMPATIBILITY SameMajorVersion)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ZLIBConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/ZLIBConfigVersion.cmake"
+          DESTINATION "${ORBIS_ZLIB_INSTALL_CMAKEDIR}")
+
+  # zlib.pc is upstream's own name for the .pc - meson's pkg.generate(zlib, name: 'zlib') writes
+  # exactly this file - so an autotools or meson consumer asking `pkg-config --libs zlib` gets an
+  # answer without knowing where it came from. ${pcfiledir} for the same reason every other .pc here
+  # uses it: the prefix is staged on one machine and unpacked on another, and the cut refuses a .pc
+  # that carries its own absolute path.
+  set(ORBIS_ZLIB_PC_VERSION "${ORBIS_ZLIB_VERSION}")
+  configure_file("${CMAKE_CURRENT_LIST_DIR}/zlib.pc.in"
+                 "${CMAKE_CURRENT_BINARY_DIR}/zlib.pc" @ONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/zlib.pc"
+          DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+
+  message(STATUS "OrbisMesa: zlib ${ORBIS_ZLIB_VERSION} packaged as a portlib "
+                 "(lib/libz.a, include/zlib.h, find_package(ZLIB))")
+endif()
 
 message(STATUS "OrbisMesa: portlib package ${ORBIS_MESA_VERSION_STRING} "
                "(${ORBIS_MESA_GALLIUM_NAME}) -> ${CMAKE_INSTALL_PREFIX}")

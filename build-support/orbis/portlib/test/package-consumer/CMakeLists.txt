@@ -69,6 +69,27 @@ if(TARGET OrbisMesa::zlib)
   target_include_directories(consumer_zlib PRIVATE ${OrbisMesa_INCLUDE_DIRS})
 endif()
 
+# ------------------------------------------------------------------------------ the ZLIB portlib
+#
+# ⚠ THESE TWO LINES ARE THE ENTIRE CLAIM, AND THEY MENTION NEITHER MESA NOR THIS TARGET. They are
+# what the consumer already has for Linux, macOS and Windows. find_package(ZLIB) reaching a package
+# in the portlibs prefix - rather than CMake's FindZLIB reaching a host libz - is the difference
+# between a project needing a PS4 arm and not needing one, and it is the reason the prefix exists.
+find_package(ZLIB REQUIRED)
+add_executable(consumer_zlib_pkg main_zlib.c)
+target_link_libraries(consumer_zlib_pkg PRIVATE ZLIB::ZLIB)
+
+# ⚠ THE SHAPE A REAL GAME HAS, AND THE ONE THAT PUTS libz.a ON THE LINK LINE TWICE. sonic3air links
+# SDL2::SDL2 - which carries OrbisMesa::GL, whose archive group contains libz.a - and then wants zlib
+# for its own save files. One archive, two packages naming it: this executable is that, built, so
+# that "it resolves lazily and --allow-multiple-definition covers the rest" is measured rather than
+# asserted. If the two packages ever named two different copies of zlib, this is where it shows.
+add_executable(consumer_gl_zlib main_gl.c)
+target_link_libraries(consumer_gl_zlib PRIVATE OrbisMesa::GL ZLIB::ZLIB)
+
+message(STATUS "consumer: ZLIB_VERSION_STRING=${ZLIB_VERSION_STRING} ZLIB_CONFIG=${ZLIB_CONFIG}")
+message(STATUS "consumer: ZLIB_INCLUDE_DIRS=${ZLIB_INCLUDE_DIRS} ZLIB_LIBRARIES=${ZLIB_LIBRARIES}")
+
 message(STATUS "consumer: OrbisMesa_VERSION=${OrbisMesa_VERSION} STRING=${OrbisMesa_VERSION_STRING}")
 message(STATUS "consumer: OrbisMesa_MESA_COMMIT=${OrbisMesa_MESA_COMMIT}")
 message(STATUS "consumer: OrbisMesa_INCLUDE_DIRS=${OrbisMesa_INCLUDE_DIRS}")

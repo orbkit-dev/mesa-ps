@@ -58,6 +58,25 @@ for f in lib/libEGL.a lib/libGLESv2.a lib/libGLESv1_CM.a lib/libvulkan_radeon.a 
   [ -e "$PREFIX/$f" ] || bad "the package is missing $f"
 done
 
+# ⚠ THE ZLIB PORTLIB IS FOUR FILES OR IT IS NOTHING, AND THAT IS WHY THEY ARE LISTED TOGETHER. The
+# archive alone under the libz.a name is the half-package the old libmesa_zlib.a name existed to
+# prevent: find_package(ZLIB) finds the library, misses the header and reports "missing:
+# ZLIB_INCLUDE_DIR" about something we invented. zlib is conditional on Mesa's -Dshader-cache, so the
+# list is checked only when the archive is there at all.
+if [ -f "$PREFIX/lib/libz.a" ]; then
+  for f in include/zlib.h include/zconf.h lib/cmake/ZLIB/ZLIBConfig.cmake \
+           lib/cmake/ZLIB/ZLIBConfigVersion.cmake lib/pkgconfig/zlib.pc \
+           share/licenses/zlib/LICENSE; do
+    [ -e "$PREFIX/$f" ] || bad "lib/libz.a is installed and $f is not - that is the half-package"
+  done
+  # ⚠ WRITTEN AS AN if, NOT AS `[ -e x ] && bad ...`. This script runs under `set -e`, and a false
+  # test at the end of a block is the block's exit status - the run would end here, silently, having
+  # printed nothing. verify-sdk-bundle.sh carries the same warning over the same one-liner.
+  if [ -e "$PREFIX/lib/libmesa_zlib.a" ]; then
+    bad "both lib/libz.a and lib/libmesa_zlib.a are installed - two copies of one archive, so the Mesa group and ZLIB::ZLIB would each name a different one and they would drift"
+  fi
+fi
+
 say "2. the installed package must not mention $MESASRC"
 # ⚠ TEXT FILES ONLY. The archives themselves legitimately carry the build directory in their debug
 # info and in __FILE__ strings; it is the PACKAGE FILES - the config file, the .pc files - that must
@@ -95,7 +114,15 @@ cmake --build "$WORKDIR/consumer-build" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/nu
       >"$WORKDIR/consumer-build.log" 2>&1 \
   || { tail -40 "$WORKDIR/consumer-build.log" >&2; bad "the consumer did not compile and link"; }
 EXES="consumer_gl consumer_egl consumer_glesv2 consumer_vars consumer_vk consumer_both consumer_both_rev"
-[ -f "$PREFIX/lib/libmesa_zlib.a" ] && EXES="$EXES consumer_zlib"
+# ⚠ THREE zlib CONSUMERS, AND THEY ANSWER THREE DIFFERENT QUESTIONS. consumer_zlib links
+# OrbisMesa::zlib, the name sonic3air's _ps4 build was written against when it was the only one;
+# consumer_zlib_pkg links ZLIB::ZLIB out of find_package(ZLIB), which is the portable spelling and
+# the whole point of the portlib; consumer_gl_zlib links OrbisMesa::GL AND ZLIB::ZLIB, which puts one
+# archive on the link line twice and is the shape a real game has.
+# ⚠ AND `x=y && ...` IS AN if HERE FOR THE set -e REASON GIVEN ABOVE.
+if [ -f "$PREFIX/lib/libz.a" ]; then
+  EXES="$EXES consumer_zlib consumer_zlib_pkg consumer_gl_zlib"
+fi
 for exe in $EXES; do
   if [ -f "$WORKDIR/consumer-build/$exe" ]; then
     printf '   %-18s %s bytes\n' "$exe" "$(stat -c%s "$WORKDIR/consumer-build/$exe" 2>/dev/null || stat -f%z "$WORKDIR/consumer-build/$exe")"
@@ -138,7 +165,10 @@ if command -v llvm-nm >/dev/null; then
   #   * nothing undefined among egl*, gl[A-Z]* or vk_tramp_* - the baseline has 0 of each
   #   * the entry points the consumer actually calls are DEFINED in the executable, i.e. the archive
   #     members were fetched rather than the reference being satisfied by a weak zero
-  for exe in consumer_gl consumer_vk; do
+  # consumer_gl_zlib is in this list rather than in one of its own: it is consumer_gl's source with
+  # ZLIB::ZLIB added, so the interesting question about it is whether naming libz.a a SECOND time -
+  # it is already inside OrbisMesa::GL's group - disturbed the group that was resolving before.
+  for exe in consumer_gl consumer_vk consumer_gl_zlib; do
     [ -f "$WORKDIR/consumer-build/$exe" ] || continue
     u="$(llvm-nm -u "$WORKDIR/consumer-build/$exe" 2>/dev/null | awk '{print $NF}' | grep -cE '^(vk_tramp_|egl|gl[A-Z])' || true)"
     printf '   %-18s undefined egl*/gl[A-Z]*/vk_tramp_*: %s\n' "$exe" "$u"
@@ -183,6 +213,25 @@ if command -v llvm-nm >/dev/null; then
     defined_in "$WORKDIR/consumer-build/$exe" vk_common_GetPhysicalDeviceProperties2 \
       || bad "$exe does not define vk_common_GetPhysicalDeviceProperties2 - --whole-archive did not reach the ICD"
   done
+  # ⚠ A CONFIGURE THAT PRINTED NOTHING IS NOT EVIDENCE THAT A PACKAGE WORKS. find_package(ZLIB) can
+  # succeed, ZLIB::ZLIB can exist and the executable can link while the archive it named was never
+  # read - so the assertion is a DEFINED symbol, and two of them, from two different members of the
+  # archive: compress2 is compress.c and deflateEnd is deflate.c. One member could be a fluke; two
+  # means the archive is on the line.
+  #
+  # ⚠ consumer_gl_zlib IS NOT IN THIS LIST AND MUST NOT BE. It is built from main_gl.c, which calls
+  # no zlib function at all, and an archive member is fetched only when something references it - so
+  # asserting compress2 there would be asserting that lazy archive extraction is broken. What that
+  # executable is for is the undefined-symbol check above: libz.a appears on its link line twice,
+  # once inside OrbisMesa::GL's group and once as ZLIB::ZLIB, and the question is whether the group
+  # still resolves.
+  for exe in consumer_zlib_pkg; do
+    [ -f "$WORKDIR/consumer-build/$exe" ] || continue
+    for sym in compress2 deflateEnd; do
+      defined_in "$WORKDIR/consumer-build/$exe" "$sym" \
+        || bad "$exe does not DEFINE $sym - find_package(ZLIB) configured and the archive never reached the link"
+    done
+  done
 else
   echo "   llvm-nm absent; skipped the symbol checks"
 fi
@@ -224,6 +273,23 @@ if command -v pkg-config >/dev/null; then
   n="$(printf '%s\n' "$both" | tr ' ' '\n' | grep -c -- '--start-group' || true)"
   printf '   --libs egl glesv2 glesv1_cm: %s occurrence(s) of --start-group\n' "$n"
   [ "$n" = 1 ] || bad "asking for three of the aliases printed the group $n times, not once"
+
+  # zlib.pc is the one .pc here that uses the ordinary -L/-l spelling, because libz.a links alone -
+  # the Mesa ones name their archives by full path because the ORDER inside one group is the point.
+  # `pkg-config --libs zlib` is what a stranger's configure script runs, and the name is upstream's.
+  if [ -f "$PREFIX/lib/pkgconfig/zlib.pc" ]; then
+    pkg-config --exists zlib || bad "pkg-config cannot see zlib"
+    z_libs="$(pkg-config --libs zlib)"
+    z_ver="$(pkg-config --modversion zlib)"
+    printf '   zlib %s --libs: %s\n' "$z_ver" "$z_libs"
+    case "$z_libs" in *-lz*) ;; *) bad "zlib.pc Libs has no -lz" ;; esac
+    case "$z_libs" in *"$PREFIX"*) ;; *) bad "zlib.pc Libs does not resolve into $PREFIX" ;; esac
+    # The .pc and the CMake package read the same header, so a disagreement here means one of them
+    # started writing a version down instead of reading it.
+    hdr_ver="$(sed -n 's/^#define ZLIB_VERSION "\([^"]*\)".*/\1/p' "$PREFIX/include/zlib.h" | head -1)"
+    [ "$z_ver" = "$hdr_ver" ] \
+      || bad "zlib.pc says $z_ver and the installed zlib.h says $hdr_ver"
+  fi
 else
   echo "   pkg-config absent; skipped"
 fi

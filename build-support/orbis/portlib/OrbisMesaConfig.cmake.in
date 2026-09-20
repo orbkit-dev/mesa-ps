@@ -178,10 +178,16 @@ if(NOT TARGET OrbisMesa::vulkan_radeon)
 endif()
 
 # ⚠ THE ONE ARCHIVE HERE THAT DOES LINK ALONE, so it gets a real STATIC IMPORTED target. It is Mesa's
-# own zlib wrap, present because -Dshader-cache=enabled needs compression, and it is installed as
-# libmesa_zlib.a rather than libz.a so that a stranger's find_package(ZLIB) cannot half-find it - this
-# package installs no zlib.h and is not a zlib portlib. sonic3air's _ps4 build globs this archive out
-# of Mesa's build tree today (CMakeLists.txt:73); this target is what replaces that glob.
+# own zlib wrap, present because -Dshader-cache=enabled needs compression.
+#
+# ⚠ SINCE 2026-09-20 IT IS ALSO lib/libz.a AND find_package(ZLIB), AND THIS TARGET IS NO LONGER THE
+# NAME TO REACH FOR. It used to be installed as libmesa_zlib.a precisely so that a stranger's
+# find_package(ZLIB) could not find the library, miss zlib.h and report "missing: ZLIB_INCLUDE_DIR"
+# about a half-package; the same portlib now installs zlib.h, zconf.h and a ZLIBConfig.cmake beside
+# it, so the name is back and ZLIB::ZLIB is the portable spelling. OrbisMesa::zlib stays because
+# sonic3air's _ps4 build was written against it when it was the only one, and it points at the SAME
+# FILE - not a second copy - so linking both targets puts one archive on the line twice, which
+# resolves lazily and is covered by --allow-multiple-definition in the group above.
 if(OrbisMesa_ZLIB_LIBRARY AND NOT TARGET OrbisMesa::zlib)
   add_library(OrbisMesa::zlib STATIC IMPORTED)
   set_target_properties(OrbisMesa::zlib PROPERTIES
