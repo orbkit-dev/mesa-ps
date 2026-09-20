@@ -203,13 +203,24 @@ endif()
 # portlibs/lib/pkgconfig either way, the bundle stages one fixed layout, and an install of
 # cross-compiled archives must never be able to land in the host's /usr/local/lib.
 set(CMAKE_INSTALL_LIBDIR "lib" CACHE PATH "the portlib prefix's layout is fixed; see the comment")
-include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-
+# ⚠ BEFORE GNUInstallDirs, AND IT USED TO BE AFTER IT. GNUInstallDirs computes
+# CMAKE_INSTALL_FULL_INCLUDEDIR and _FULL_LIBDIR from the prefix AS IT STANDS WHEN IT IS INCLUDED,
+# and configure_package_config_file bakes those two into OrbisMesaConfig.cmake through PATH_VARS.
+# With the default forced afterwards the files installed into the portlibs prefix - correctly - and
+# the config beside them said /usr/local/include, so every consumer died at
+#
+#   File or directory /usr/local/include referenced by variable OrbisMesa_INCLUDE_DIR does not exist
+#
+# Measured 2026-09-20: it hid for as long as every install passed -DCMAKE_INSTALL_PREFIX by hand,
+# and surfaced the first time somebody relied on the default this block exists to provide. An
+# install that lands in one prefix and describes another is worse than one that refuses.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND ORBIS_PORTLIBS_DIR)
   set(CMAKE_INSTALL_PREFIX "${ORBIS_PORTLIBS_DIR}" CACHE PATH "" FORCE)
   message(STATUS "OrbisMesa: install prefix defaulted to the portlibs prefix ${CMAKE_INSTALL_PREFIX}")
 endif()
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 set(ORBIS_MESA_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/OrbisMesa"
     CACHE STRING "where OrbisMesaConfig.cmake is installed, relative to the prefix")
