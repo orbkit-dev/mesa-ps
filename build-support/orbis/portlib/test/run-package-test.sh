@@ -94,7 +94,7 @@ grep -E "^-- consumer:" "$WORKDIR/consumer-configure.log" || true
 cmake --build "$WORKDIR/consumer-build" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" \
       >"$WORKDIR/consumer-build.log" 2>&1 \
   || { tail -40 "$WORKDIR/consumer-build.log" >&2; bad "the consumer did not compile and link"; }
-EXES="consumer_gl consumer_egl consumer_glesv2 consumer_vars consumer_vk"
+EXES="consumer_gl consumer_egl consumer_glesv2 consumer_vars consumer_vk consumer_both consumer_both_rev"
 [ -f "$PREFIX/lib/libmesa_zlib.a" ] && EXES="$EXES consumer_zlib"
 for exe in $EXES; do
   if [ -f "$WORKDIR/consumer-build/$exe" ]; then
@@ -163,6 +163,15 @@ if command -v llvm-nm >/dev/null; then
   for sym in vk_icdGetInstanceProcAddr vk_icdNegotiateLoaderICDInterfaceVersion; do
     defined_in "$WORKDIR/consumer-build/consumer_vk" "$sym" \
       || bad "consumer_vk does not DEFINE $sym"
+  done
+  # ⚠ AND THE SAME SYMBOL IN A TARGET THAT LINKS BOTH OrbisMesa TARGETS, WHICH IS WHERE IT WENT
+  # MISSING. CMake de-duplicates raw -Wl, items across targets and keeps the first, so two halves of a
+  # --whole-archive pair used to collapse into an empty one: RADV became lazy, this symbol was never
+  # fetched, and the link still succeeded. Both orders, because the two failed differently - see
+  # package-consumer/CMakeLists.txt. The pair is one -Wl,a,b,c argument now and cannot be separated.
+  for exe in consumer_both consumer_both_rev; do
+    defined_in "$WORKDIR/consumer-build/$exe" vk_common_GetPhysicalDeviceProperties2 \
+      || bad "$exe does not DEFINE vk_common_GetPhysicalDeviceProperties2 - RADV was not force-loaded"
   done
   # ⚠ THE ONE SYMBOL THAT CAUGHT THE --whole-archive DEFECT ON HARDWARE. tools/gllinkprobe.sh records
   # it by name: with --start-group alone, vk_common_GetPhysicalDeviceProperties2 stayed undefined

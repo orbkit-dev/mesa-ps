@@ -100,15 +100,34 @@ unset(_om_v)
 # The order inside the group, and --whole-archive's position in it, are
 # build-support/orbis/tools/gllinkprobe.sh's line verbatim - the probe that exists so that a title
 # does not have to rediscover it, and which is run by build.sh on every Mesa build.
+# ⚠ THE WHOLE-ARCHIVE PAIR IS ONE ARGUMENT, AND THAT IS NOT A STYLE CHOICE. CMake treats every raw
+# flag in INTERFACE_LINK_LIBRARIES as an ordinary item and DE-DUPLICATES items across targets, keeping
+# the first occurrence. Link OrbisMesa::Vulkan and OrbisMesa::GL on one target and the second copy of
+# "-Wl,--whole-archive" is dropped while "-Wl,--no-whole-archive" survives, leaving an EMPTY pair and
+# RADV inside the group as a lazy archive. MEASURED 2026-09-20: that link succeeds, the binary is
+# 33,264,816 bytes instead of 48,404,840, it defines 258 vk_common_* symbols instead of 278, and
+# vk_common_GetPhysicalDeviceProperties2 is ABSENT - the null dispatch slot this package exists to
+# prevent. It passes every check in the package test, because the test links one target at a time.
+#
+# Written as a single "-Wl,a,b,c" argument the pairing cannot be separated from what it brackets: an
+# identical item de-duplicated against itself is still correct, because the flags and the archive
+# travel together. The comma form requires that no path contains a comma, which is asserted below.
+foreach(_om_lib "${OrbisMesa_RADV_LIBRARY}" "${OrbisMesa_EGL_LIBRARY}" "${OrbisMesa_gallium_LIBRARY}")
+  if(_om_lib MATCHES ",")
+    message(FATAL_ERROR
+      "OrbisMesa: the archive path '${_om_lib}' contains a comma, which -Wl, cannot carry. "
+      "Install the portlibs prefix somewhere without one.")
+  endif()
+endforeach()
+set(_om_radv_whole "-Wl,--whole-archive,${OrbisMesa_RADV_LIBRARY},--no-whole-archive")
+
 set(_om_group
   "-Wl,--start-group"
   "${OrbisMesa_EGL_LIBRARY}"
   "${OrbisMesa_GLESv2_LIBRARY}"
   "${OrbisMesa_GLESv1_CM_LIBRARY}"
   "${OrbisMesa_gallium_LIBRARY}"
-  "-Wl,--whole-archive"
-  "${OrbisMesa_RADV_LIBRARY}"
-  "-Wl,--no-whole-archive")
+  "${_om_radv_whole}")
 if(OrbisMesa_ZLIB_LIBRARY)
   list(APPEND _om_group "${OrbisMesa_ZLIB_LIBRARY}")
 endif()
@@ -128,7 +147,9 @@ endif()
 # The ICD on its own, which is the shape a title that uses Vulkan directly and never touches GL has -
 # RetroArch's HAVE_VULKAN=1 path without HAVE_OPENGLES (Makefile.orbis:510). 36 MB instead of 84, and
 # no gallium.
-set(_om_vk "-Wl,--whole-archive" "${OrbisMesa_RADV_LIBRARY}" "-Wl,--no-whole-archive")
+# Same single argument as the group uses, so a target that links both gets one item twice rather than
+# two halves of a pair - see the block above.
+set(_om_vk "${_om_radv_whole}")
 if(OrbisMesa_ZLIB_LIBRARY)
   list(APPEND _om_vk "${OrbisMesa_ZLIB_LIBRARY}")
 endif()

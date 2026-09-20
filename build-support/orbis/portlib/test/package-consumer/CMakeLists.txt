@@ -46,6 +46,21 @@ target_link_libraries(consumer_vars PRIVATE ${OrbisMesa_LIBRARIES})
 add_executable(consumer_vk main_vk.c)
 target_link_libraries(consumer_vk PRIVATE OrbisMesa::Vulkan)
 
+# ⚠ THE ONE SHAPE THE TEST USED TO MISS, AND THE DEFECT IT HID. Every consumer above links exactly
+# one OrbisMesa target. A title that uses GL through SDL2 and Vulkan directly links two, and CMake
+# de-duplicates raw -Wl, items across targets keeping the first - so two half-pairs of
+# --whole-archive/--no-whole-archive used to collapse into an empty pair, RADV became a lazy archive,
+# and the image lost vk_common_GetPhysicalDeviceProperties2 while linking clean and passing every
+# check here. Measured 2026-09-20: 33,264,816 bytes against 48,404,840, 258 vk_common_* against 278.
+#
+# Both orders are built because the de-duplication keeps whichever came first, and the two orders
+# failed differently: Vulkan-then-GL emptied the pair, GL-then-Vulkan ejected RADV from the group.
+add_executable(consumer_both main_gl.c)
+target_link_libraries(consumer_both PRIVATE OrbisMesa::Vulkan OrbisMesa::GL)
+
+add_executable(consumer_both_rev main_gl.c)
+target_link_libraries(consumer_both_rev PRIVATE OrbisMesa::GL OrbisMesa::Vulkan)
+
 # Mesa's zlib wrap, the one archive in this package that does link alone. sonic3air globs it out of
 # the build tree today; this is what the glob becomes.
 if(TARGET OrbisMesa::zlib)
