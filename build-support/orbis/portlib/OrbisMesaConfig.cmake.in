@@ -1,0 +1,194 @@
+# OrbisMesaConfig.cmake - find_package(OrbisMesa) for the PlayStation 4 Mesa build.
+#
+#   find_package(OrbisMesa REQUIRED)
+#   target_link_libraries(mygame PRIVATE OrbisMesa::GL)        # EGL + GLES + desktop GL + the ICD
+#   target_link_libraries(mygame PRIVATE OrbisMesa::Vulkan)    # the ICD alone, no GL
+#
+# ⚠ HAND-WRITTEN, LIKE devkitPro's 35-line OpenGLConfig.cmake, AND FOR THE SAME REASON: upstream Mesa
+# ships no config package at all. SDL2's portlib configures UPSTREAM'S OWN SDL2Config.cmake.in
+# because one exists and a stranger's CMakeLists.txt was written against the names it publishes;
+# there is no such file to configure here, so this one is ours. (PLAN-minimal-port-diff-20260919 §7.)
+#
+# ⚠ THERE IS NO PER-ARCHIVE IMPORTED TARGET FOR EGL, GLES OR GALLIUM, AND THAT IS THE WHOLE POINT OF
+# THIS FILE. These archives reference each other in both directions - zink calls into the ICD and the
+# ICD's runtime calls back out, the GLES entry-point libraries dispatch through mapi tables that live
+# in libgallium, EGL's platform code reaches the DRI frontend which reaches gallium which reaches EGL
+# again - so no subset of them resolves and a single pass over them in any order does not either. A
+# target that handed a consumer libEGL.a alone would be a target that cannot link, which is worse
+# than no target. OrbisMesa::EGL, ::GLESv2, ::GLESv1_CM and ::gallium therefore exist, because those
+# are the names a stranger writes, but each one is an alias for the whole group.
+#
+# ⚠ AND --whole-archive ON THE ICD IS NOT AN OPTIMISATION KNOB. Measured on hardware and recorded in
+# build-support/orbis/tools/gllinkprobe.sh: Mesa's generated Vulkan dispatch tables reference their
+# entry points WEAKLY, a weak undefined reference does not fetch an archive member, so with
+# --start-group alone the executable linked clean with every table slot NULL and
+# vk_tramp_GetPhysicalDeviceProperties2 did `jmpq *%rax` with rax = 0. A statically linked driver
+# must have all of itself present because nothing will ever dlopen the members the linker dropped.
+# --allow-multiple-definition comes with it: libgallium carries its own copy of parts of the Vulkan
+# runtime, because zink is a Vulkan client, so vk_enum_to_str.c is in both archives, defined twice
+# and identically.
+#
+# ⚠ LINK OrbisMesa::GL OR OrbisMesa::Vulkan, NEVER BOTH. libvulkan_radeon.a is already inside the GL
+# group - zink needs it - and a second --whole-archive copy of a 36 MB archive is about a thousand
+# duplicate-symbol errors that read as a broken driver. RetroArch's Makefile.orbis:537 resets
+# RADV_LINK to empty for exactly this reason. A title that draws with GL and also talks Vulkan
+# directly links OrbisMesa::GL and nothing else; the ICD is in there.
+#
+# ⚠ WHAT THIS PACKAGE DOES NOT CARRY. liborbis-compat.a: every one of these archives imports
+# orbis_sysconf from it (libEGL.a and libgallium one symbol each, libvulkan_radeon.a eighteen), and
+# the kit's ps4-openorbis.cmake already force-loads the overlay onto every executable, so naming it
+# here would make --whole-archive run twice over the same archive - the failure the kit's own release
+# test G3 exists to catch. A Vulkan LOADER: there is none on this target; the ICD's entry point is
+# vk_icdGetInstanceProcAddr and the kit's vkloader/ is what calls it. libSceGnmDriver and
+# libSceVideoOut ARE named below, because libvulkan_radeon.a imports 27 sceGnm*/sceVideoOut* symbols
+# and a missing stub surfaces at a title's final link, far from the driver that needed it.
+
+@PACKAGE_INIT@
+
+# What Mesa calls itself: the string in VERSION, in the gallium archive's name, and in the Mesa
+# bundle's manifest.txt as mesa-version. OrbisMesa_VERSION (from OrbisMesaConfigVersion.cmake) is the
+# same thing with the -devel suffix dropped, because a CMake version has to be comparable.
+set(OrbisMesa_VERSION_STRING "@ORBIS_MESA_VERSION_STRING@")
+# Provenance, and the same field the release workflow records as mesa-commit. ⚠ IT IS NOT A PAIRING
+# CHECK. Which orbis-compat include/ tree this Mesa was compiled against is decided by
+# orbis-compat-include-sha256 in mesa/manifest.txt, which travels in the bundle beside this prefix
+# and which the kit's make-sdk-bundle.sh compares at cut time; this package deliberately does not
+# compute a second copy of that hash.
+set(OrbisMesa_MESA_COMMIT "@ORBIS_MESA_COMMIT@")
+
+set_and_check(OrbisMesa_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_FULL_INCLUDEDIR@")
+set_and_check(OrbisMesa_LIBDIR      "@PACKAGE_CMAKE_INSTALL_FULL_LIBDIR@")
+set(OrbisMesa_INCLUDE_DIRS "${OrbisMesa_INCLUDE_DIR}")
+
+set(OrbisMesa_EGL_LIBRARY       "${OrbisMesa_LIBDIR}/libEGL.a")
+set(OrbisMesa_GLESv2_LIBRARY    "${OrbisMesa_LIBDIR}/libGLESv2.a")
+set(OrbisMesa_GLESv1_CM_LIBRARY "${OrbisMesa_LIBDIR}/libGLESv1_CM.a")
+set(OrbisMesa_gallium_LIBRARY   "${OrbisMesa_LIBDIR}/@ORBIS_MESA_GALLIUM_NAME@")
+set(OrbisMesa_RADV_LIBRARY      "${OrbisMesa_LIBDIR}/libvulkan_radeon.a")
+set(OrbisMesa_ZLIB_LIBRARY      "")
+if(NOT "@ORBIS_MESA_ZLIB_NAME@" STREQUAL "")
+  set(OrbisMesa_ZLIB_LIBRARY "${OrbisMesa_LIBDIR}/@ORBIS_MESA_ZLIB_NAME@")
+endif()
+
+# ⚠ EVERY ARCHIVE IS CHECKED HERE, NOT DISCOVERED AT LINK TIME. A prefix that was staged into a
+# bundle and unpacked with one file missing would otherwise configure clean and fail in the middle of
+# a stranger's link with undefined symbols inside Mesa. set_and_check does this for the two
+# directories above; this does it for the files.
+foreach(_om_v EGL_LIBRARY GLESv2_LIBRARY GLESv1_CM_LIBRARY gallium_LIBRARY RADV_LIBRARY ZLIB_LIBRARY)
+  set(_om_f "${OrbisMesa_${_om_v}}")
+  if(_om_f AND NOT EXISTS "${_om_f}")
+    set(OrbisMesa_FOUND FALSE)
+    set(OrbisMesa_NOT_FOUND_MESSAGE
+        "the OrbisMesa package at ${CMAKE_CURRENT_LIST_DIR} names ${_om_f}, which does not exist. \
+This prefix is incomplete - it was staged or copied without lib/.")
+    return()
+  endif()
+endforeach()
+unset(_om_f)
+unset(_om_v)
+
+# --------------------------------------------------------------------------------- the link group
+#
+# ⚠ THE GROUP GOES IN INTERFACE_LINK_LIBRARIES, NOT IN INTERFACE_LINK_OPTIONS, and the difference is
+# positional. CMake expands link options into <LINK_FLAGS>, which the default link rule places BEFORE
+# the consumer's own object files, and link libraries into <LINK_LIBRARIES>, which it places after
+# them. ld.lld happens to keep archive symbols lazy for the whole link, so a group placed early
+# resolves anyway - but GNU ld does not, the SDK's own linker is not the only one this line may ever
+# meet, and an archive group that only works because of one linker's laziness is a trap for whoever
+# reads it next. After the objects is where a static archive group belongs.
+#
+# The order inside the group, and --whole-archive's position in it, are
+# build-support/orbis/tools/gllinkprobe.sh's line verbatim - the probe that exists so that a title
+# does not have to rediscover it, and which is run by build.sh on every Mesa build.
+set(_om_group
+  "-Wl,--start-group"
+  "${OrbisMesa_EGL_LIBRARY}"
+  "${OrbisMesa_GLESv2_LIBRARY}"
+  "${OrbisMesa_GLESv1_CM_LIBRARY}"
+  "${OrbisMesa_gallium_LIBRARY}"
+  "-Wl,--whole-archive"
+  "${OrbisMesa_RADV_LIBRARY}"
+  "-Wl,--no-whole-archive")
+if(OrbisMesa_ZLIB_LIBRARY)
+  list(APPEND _om_group "${OrbisMesa_ZLIB_LIBRARY}")
+endif()
+list(APPEND _om_group
+  "-Wl,--end-group"
+  "-Wl,--allow-multiple-definition"
+  "-lSceGnmDriver"
+  "-lSceVideoOut")
+
+if(NOT TARGET OrbisMesa::GL)
+  add_library(OrbisMesa::GL INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::GL PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${OrbisMesa_INCLUDE_DIR}"
+    INTERFACE_LINK_LIBRARIES      "${_om_group}")
+endif()
+
+# The ICD on its own, which is the shape a title that uses Vulkan directly and never touches GL has -
+# RetroArch's HAVE_VULKAN=1 path without HAVE_OPENGLES (Makefile.orbis:510). 36 MB instead of 84, and
+# no gallium.
+set(_om_vk "-Wl,--whole-archive" "${OrbisMesa_RADV_LIBRARY}" "-Wl,--no-whole-archive")
+if(OrbisMesa_ZLIB_LIBRARY)
+  list(APPEND _om_vk "${OrbisMesa_ZLIB_LIBRARY}")
+endif()
+list(APPEND _om_vk "-Wl,--allow-multiple-definition" "-lSceGnmDriver" "-lSceVideoOut")
+
+if(NOT TARGET OrbisMesa::Vulkan)
+  add_library(OrbisMesa::Vulkan INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::Vulkan PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${OrbisMesa_INCLUDE_DIR}"
+    INTERFACE_LINK_LIBRARIES      "${_om_vk}")
+endif()
+
+# The names a stranger writes. Each is the group: see the header.
+foreach(_om_alias EGL GLESv2 GLESv3 GLESv1_CM gallium GLES)
+  if(NOT TARGET OrbisMesa::${_om_alias})
+    add_library(OrbisMesa::${_om_alias} INTERFACE IMPORTED)
+    set_target_properties(OrbisMesa::${_om_alias} PROPERTIES
+      INTERFACE_LINK_LIBRARIES "OrbisMesa::GL")
+  endif()
+endforeach()
+unset(_om_alias)
+if(NOT TARGET OrbisMesa::vulkan_radeon)
+  add_library(OrbisMesa::vulkan_radeon INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::vulkan_radeon PROPERTIES
+    INTERFACE_LINK_LIBRARIES "OrbisMesa::Vulkan")
+endif()
+
+# ⚠ THE ONE ARCHIVE HERE THAT DOES LINK ALONE, so it gets a real STATIC IMPORTED target. It is Mesa's
+# own zlib wrap, present because -Dshader-cache=enabled needs compression, and it is installed as
+# libmesa_zlib.a rather than libz.a so that a stranger's find_package(ZLIB) cannot half-find it - this
+# package installs no zlib.h and is not a zlib portlib. sonic3air's _ps4 build globs this archive out
+# of Mesa's build tree today (CMakeLists.txt:73); this target is what replaces that glob.
+if(OrbisMesa_ZLIB_LIBRARY AND NOT TARGET OrbisMesa::zlib)
+  add_library(OrbisMesa::zlib STATIC IMPORTED)
+  set_target_properties(OrbisMesa::zlib PROPERTIES
+    IMPORTED_LOCATION "${OrbisMesa_ZLIB_LIBRARY}"
+    IMPORTED_LINK_INTERFACE_LANGUAGES "C")
+endif()
+
+# For a build system that wants variables rather than targets - the autotools-era spelling, the same
+# courtesy upstream's SDL2Config.cmake extends.
+set(OrbisMesa_LIBRARIES OrbisMesa::GL)
+set(OrbisMesa_VULKAN_LIBRARIES OrbisMesa::Vulkan)
+
+set(OrbisMesa_GL_FOUND         TRUE)
+set(OrbisMesa_EGL_FOUND        TRUE)
+set(OrbisMesa_GLES_FOUND       TRUE)
+set(OrbisMesa_GLESv2_FOUND     TRUE)
+set(OrbisMesa_GLESv3_FOUND     TRUE)
+set(OrbisMesa_GLESv1_CM_FOUND  TRUE)
+set(OrbisMesa_gallium_FOUND    TRUE)
+set(OrbisMesa_Vulkan_FOUND     TRUE)
+set(OrbisMesa_vulkan_radeon_FOUND TRUE)
+if(OrbisMesa_ZLIB_LIBRARY)
+  set(OrbisMesa_zlib_FOUND TRUE)
+else()
+  set(OrbisMesa_zlib_FOUND FALSE)
+endif()
+
+unset(_om_group)
+unset(_om_vk)
+
+check_required_components(OrbisMesa)

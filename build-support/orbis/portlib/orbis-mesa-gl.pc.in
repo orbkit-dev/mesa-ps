@@ -1,0 +1,15 @@
+# ⚠ Libs IS ONE LINE BUILT BY CMakeLists.txt, NOT ASSEMBLED HERE. Mesa's zlib wrap is conditional -
+# a build without -Dshader-cache=enabled has no libz.a - and a template that spelled the archives out
+# would emit a bare "${libdir}/" for the missing one, which pkg-config passes to the linker as a
+# directory and lld reports as "file not found: <libdir>/". The one place that knows which archives
+# exist is the place that checked for them.
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: orbis-mesa-gl
+Description: Mesa EGL/OpenGL ES/OpenGL for the PlayStation 4, as one archive group
+Version: @ORBIS_MESA_VERSION_STRING@
+Cflags: -I${includedir}
+Libs: @ORBIS_MESA_PC_GL_LIBS@

@@ -1,0 +1,17 @@
+# egl.pc / glesv2.pc / glesv1_cm.pc - the names Mesa's own meson install rules publish and the names
+# a stranger's configure script asks for.
+#
+# ⚠ Requires, NOT A SECOND COPY OF THE GROUP. --start-group cannot nest (GNU ld: "nested groups are
+# not allowed"), so a consumer that ran `pkg-config --libs egl glesv2` and got the group twice would
+# get a link error about our flags instead of about its own code. pkg-config collapses a Requires
+# that two packages share into one, so through this shape the group is printed exactly once however
+# many of these names are asked for. test/run-package-test.sh asserts that.
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: @ORBIS_MESA_PC_NAME@
+Description: @ORBIS_MESA_PC_DESC@
+Version: @ORBIS_MESA_VERSION_STRING@
+Requires: orbis-mesa-gl
