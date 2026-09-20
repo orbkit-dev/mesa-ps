@@ -8,9 +8,18 @@
 # ⚠ THIS IS gllinkprobe.sh's LINK LINE PLUS A LOG CHANNEL, and it is deliberately a separate script
 # rather than a flag on that one. gllinkprobe answers "do the archives resolve"; it links a program
 # nobody runs, and it must stay that cheap so --gl can run it on every build. This one produces
-# something that goes on a console, which means it also needs orbis-compat's optional/ log targets and
-# -lSceNet, and those are exactly what the overlay refuses to put in liborbis-compat.a so that Mesa and
-# the CTS do not inherit a network dependency for having asked for a working mmap.
+# something that goes on a console, which means it also needs orbis-compat's optional/ log target, and
+# that is exactly what the overlay refuses to put in liborbis-compat.a so that Mesa and the CTS do not
+# inherit a policy decision for having asked for a working mmap.
+#
+# ⚠ -lSceNet IS STILL ON THE LINK LINE AND THE LOG NO LONGER NEEDS IT. It was here because
+# orbis_netlog.cpp sent datagrams; that file was deleted on 2026-09-20 and the log is a file on /data.
+# It is left in place rather than removed on reasoning, because this script cannot currently be linked
+# to completion in this tree to prove nothing else wants it: it fails with seven undefined zlib symbols
+# (crc32, deflate*, inflate*) that Mesa's shader-cache compression pulls in and this link line has no
+# archive for - measured 2026-09-20, identically before and after the netlog deletion, so that is a
+# separate and pre-existing hole. RetroArch's Makefile.orbis passes MESA_ZLIB_ARCHIVE for the same
+# symbols and is where the fix should be copied from.
 #
 # ⚠ NO vkloader THUNKS, AND THAT IS NOT AN OVERSIGHT. Every other consumer of this driver generates a
 # thunk per Vulkan entry point it references, because it calls vkCreateInstance and vkCmdDraw itself.
@@ -46,9 +55,6 @@ ORBIS_KIT="${ORBIS_KIT_DIR:-}"
 [[ -n "${ORBIS_KIT}" && -f "${ORBIS_KIT}/cmake/orbis-tls.ld" ]] || ORBIS_KIT="${ORBIS_COMPAT}"
 
 
-NETLOG_HOST="${PS4_NETLOG_HOST:-192.168.100.1}"
-NETLOG_PORT="${PS4_NETLOG_PORT:-18194}"
-
 die() { echo "glrun: $*" >&2; exit 2; }
 
 [[ -f "${ORBIS_COMPAT}/build/liborbis-compat.a" ]] || \
@@ -78,8 +84,13 @@ clang "${CFLAGS[@]}" -c "${ROOT}/tools/${SRC}" -o "${OUT_DIR}/app.o"
 # file changed" proves nothing. PS4_APP_STAMP is what the title prints before anything else runs.
 STAMP="$(git -C "${TREE}" describe --tags --always --dirty 2> /dev/null || echo unknown)"
 
-# ps4_app.cpp and orbis_netlog.cpp are C++, and are compiled here rather than linked from the overlay
-# because they are NOT in liborbis-compat.a - see optional/CMakeLists.txt for why that is deliberate.
+# ps4_app.cpp is C++, and is compiled here rather than linked from the overlay because it is NOT in
+# liborbis-compat.a - see optional/CMakeLists.txt for why that is deliberate.
+#
+# ⚠ orbis_netlog.cpp WAS COMPILED HERE TOO UNTIL 2026-09-20 and is deleted along with the UDP log
+# channel: the title writes /data/orbis-<app>.log now and scripts/ps4/logs.sh fetches it over FTP.
+# -DNETLOG_HOST / -DNETLOG_PORT went with it; nothing configures the log's destination at build
+# time any more (ORBIS_APP_LOG in /data/orbis-env.txt does it on the console).
 #
 # ⚠ THE INCLUDE ORDER AND THE PREFIX ARE BOTH LOAD-BEARING, AND THIS SCRIPT GOT THEM WRONG FIRST TIME.
 # Copied verbatim from CMAKE_CXX_FLAGS_INIT in orbis-compat/cmake/ps4-openorbis.cmake, whose comment
@@ -100,10 +111,8 @@ CXXFLAGS=(--target=x86_64-pc-freebsd12-elf --sysroot="${SDK}" -fPIC -funwind-tab
           -isystem "${ORBIS_COMPAT}/include"
           -isystem "${SDK}/include"
           -include orbis_prefix.h
-          -DNETLOG_HOST="\"${NETLOG_HOST}\"" -DNETLOG_PORT="${NETLOG_PORT}"
           -DPS4_APP_STAMP="\"${STAMP}\"")
-clang++ "${CXXFLAGS[@]}" -c "${ORBIS_COMPAT}/optional/ps4_app.cpp"      -o "${OUT_DIR}/ps4_app.o"
-clang++ "${CXXFLAGS[@]}" -c "${ORBIS_COMPAT}/optional/orbis_netlog.cpp" -o "${OUT_DIR}/orbis_netlog.o"
+clang++ "${CXXFLAGS[@]}" -c "${ORBIS_COMPAT}/optional/ps4_app.cpp" -o "${OUT_DIR}/ps4_app.o"
 
 echo "== link"
 # --start-group around the four Mesa archives: they reference each other in both directions (EGL calls
@@ -141,7 +150,7 @@ clang --target=x86_64-pc-freebsd12-elf --sysroot="${SDK}" \
       -nostdlib -fuse-ld=lld -pie -Wl,-m,elf_x86_64 \
       -Wl,--script="${ORBIS_KIT}/cmake/orbis-tls.ld" -Wl,--eh-frame-hdr -Wl,--no-rosegment \
       -Wl,--error-limit=0 -Wl,--allow-multiple-definition \
-      "${OUT_DIR}/app.o" "${OUT_DIR}/ps4_app.o" "${OUT_DIR}/orbis_netlog.o" \
+      "${OUT_DIR}/app.o" "${OUT_DIR}/ps4_app.o" \
       -Wl,--start-group \
       "${BUILD}/src/egl/libEGL.a" \
       "${BUILD}/src/mesa/glapi/es2api/libGLESv2.a" \
@@ -173,5 +182,5 @@ OO_PS4_TOOLCHAIN="${SDK}" "${SDK}/bin/linux/create-fself" \
 
 echo "${SRC%.c}: eboot.bin is $(orbis_size "${OUT_DIR}/eboot.bin") bytes  (stamp ${STAMP})"
 echo "       (linker output was $(orbis_size "${OUT_DIR}/app.elf") bytes of plain ELF)"
-echo "       netlog -> ${NETLOG_HOST}:${NETLOG_PORT}"
+echo "       log    -> /data/orbis-<app>.log on the console; scripts/ps4/logs.sh fetches it"
 echo "       next: scripts/ps4/make-pkg.sh --eboot ${OUT_DIR}/eboot.bin --out-dir ${OUT_DIR}/pkg ..."
