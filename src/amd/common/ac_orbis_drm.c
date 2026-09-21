@@ -3048,7 +3048,7 @@ orbis_dump_hung_enabled(void)
  * nothing" rather than "the probe was not there". That distinction is the one this project keeps
  * paying for.
  *
- * A green ladder here would in any case be a statement about orbis-compat's shims and not about the
+ * A green ladder here would in any case be a statement about the host build's shims and not about the
  * console's kernel, which is not the question being asked. */
 static void
 orbis_test_mirror_mapping(void)
@@ -3058,7 +3058,7 @@ orbis_test_mirror_mapping(void)
       return;
 
    mesa_logw("orbis-drm: MIRROR ladder asked for, but this is the HOST arm - sceKernelMapDirectMemory "
-             "here is orbis-compat's shim, not Sony's kernel, so any answer would be about the "
+             "here is the host build's shim, not Sony's kernel, so any answer would be about the "
              "overlay. NOT RUN. Ask a console.");
 }
 #endif /* !__PS4__ */
@@ -3192,7 +3192,7 @@ orbis_kernel_error_name(int32_t rc)
  *
  * ⚠ AND IT SAYS WHERE IT RAN. Under --host-orbis this file is built for Linux against the overlay's
  * shims, and those shims are not Sony's kernel. A green ladder there would be a statement about
- * orbis-compat, which is not the question. __ORBIS__ is defined only by the cross build.
+ * the host shims, which is not the question. __ORBIS__ is defined only by the cross build.
  */
 static void
 orbis_test_mirror_mapping(void)
@@ -3502,7 +3502,7 @@ rung5_done:
                 * a call that failed before it ever looked at prot: it read as "executable pages are
                 * refused" and was nothing of the kind.
                 *
-                * orbis-compat/src/orbis_mmap.cpp:53 carries a static_assert that
+                * orbsdk's runtime/libc-fixes/src/orbis_mmap.cpp carries a static_assert that
                 * MAP_PRIVATE|MAP_ANON == 0x1002 for exactly this reason. The value is logged below
                 * so the next reader does not have to trust that this one got it right. */
                rc = sceKernelMmap(NULL, len, want[p], MAP_PRIVATE | MAP_ANON, -1, 0, &at);

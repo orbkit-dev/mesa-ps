@@ -1,8 +1,8 @@
 # A stranger's project. Nothing here knows where Mesa came from.
 #
 #   cmake -S <a copy of this directory> -B <build> \
-#         -DCMAKE_TOOLCHAIN_FILE=$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake \
-#         -DORBIS_PORTLIBS_DIR=<prefix>
+#         -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake \
+#         -DORBSDK_PORTLIBS=<prefix>
 #   cmake --build <build>
 #
 # ⚠ THE POINT IS WHAT IS ABSENT, AND IT IS ABSENT ON PURPOSE. There is no ORBIS_MESA_BUILD, no

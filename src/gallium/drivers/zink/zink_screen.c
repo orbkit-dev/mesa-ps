@@ -3455,7 +3455,7 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
 
 #ifdef HAVE_ORBIS_PLATFORM
    /* ⚠ THERE IS NO LOADER AND NO SHARED OBJECT ON THIS CONSOLE, so there is nothing to dlopen. RADV is
-    * a static archive linked into the title's own executable, and orbis-compat's vkloader is what
+    * a static archive linked into the title's own executable, and orbsdk's runtime/vkloader is what
     * stands in for the loader: it defines the vk* symbols a program references and forwards them
     * through vk_icdGetInstanceProcAddr, which is the only door the driver offers. Declared here rather
     * than included because that entry point has no public header - the loader finds it by name, and on

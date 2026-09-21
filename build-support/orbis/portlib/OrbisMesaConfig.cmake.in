@@ -34,12 +34,11 @@
 # RADV_LINK to empty for exactly this reason. A title that draws with GL and also talks Vulkan
 # directly links OrbisMesa::GL and nothing else; the ICD is in there.
 #
-# ⚠ WHAT THIS PACKAGE DOES NOT CARRY. liborbis-compat.a: every one of these archives imports
-# orbis_sysconf from it (libEGL.a and libgallium one symbol each, libvulkan_radeon.a eighteen), and
-# the kit's ps4-openorbis.cmake already force-loads the overlay onto every executable, so naming it
-# here would make --whole-archive run twice over the same archive - the failure the kit's own release
-# test G3 exists to catch. A Vulkan LOADER: there is none on this target; the ICD's entry point is
-# vk_icdGetInstanceProcAddr and the kit's vkloader/ is what calls it. libSceGnmDriver and
+# ⚠ WHAT THIS PACKAGE DOES NOT CARRY. orbsdk's runtime: every one of these archives imports
+# orbis_sysconf (libEGL.a and libgallium one symbol each, libvulkan_radeon.a eighteen), which is in
+# orbsdk's liborbis, on every executable's link line through cmake/orbsdk.cmake. A Vulkan LOADER:
+# there is none on this target; the ICD's entry point is vk_icdGetInstanceProcAddr and orbsdk's
+# runtime/vkloader is what calls it. libSceGnmDriver and
 # libSceVideoOut ARE named below, because libvulkan_radeon.a imports 27 sceGnm*/sceVideoOut* symbols
 # and a missing stub surfaces at a title's final link, far from the driver that needed it.
 
@@ -49,11 +48,8 @@
 # bundle's manifest.txt as mesa-version. OrbisMesa_VERSION (from OrbisMesaConfigVersion.cmake) is the
 # same thing with the -devel suffix dropped, because a CMake version has to be comparable.
 set(OrbisMesa_VERSION_STRING "@ORBIS_MESA_VERSION_STRING@")
-# Provenance, and the same field the release workflow records as mesa-commit. ⚠ IT IS NOT A PAIRING
-# CHECK. Which orbis-compat include/ tree this Mesa was compiled against is decided by
-# orbis-compat-include-sha256 in mesa/manifest.txt, which travels in the bundle beside this prefix
-# and which the kit's make-sdk-bundle.sh compares at cut time; this package deliberately does not
-# compute a second copy of that hash.
+# Provenance: `git rev-parse HEAD` of the tree. ⚠ IT IS NOT A PAIRING CHECK. Which sysroot this Mesa
+# was compiled against is orbsdk's ABI stamp beside it in share/orbsdk/portlibs (orbsdk decision-17).
 set(OrbisMesa_MESA_COMMIT "@ORBIS_MESA_COMMIT@")
 
 set_and_check(OrbisMesa_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_FULL_INCLUDEDIR@")

@@ -1,30 +1,27 @@
-# Mesa for the PlayStation 4, as a portlib: the archives build.sh already produced, installed into
-# ORBIS_PORTLIBS_DIR together with the files a stranger's build system looks for on its own.
+# Mesa for the PlayStation 4, as a portlib: the archives meson already produced, installed into
+# orbsdk's portlibs prefix together with the files a stranger's build system looks for on its own.
+#
+#   <orbsdk>/tools/orbis-portlib.sh build orbis-mesa      # meson, then this project, then the ABI stamp
+#
+# or by hand, after the meson build:
 #
 #   cmake -S <mesa>/build-support/orbis/portlib -B build-portlib \
-#         -DCMAKE_TOOLCHAIN_FILE=$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake
-#   cmake --install build-portlib            # no --prefix: defaults to ORBIS_PORTLIBS_DIR
+#         -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake -DORBIS_MESA_BUILD=<meson build>
+#   cmake --install build-portlib            # no --prefix: orbsdk.cmake defaults it to the portlibs prefix
 #
 # ... and in the other project, which has never heard of this checkout:
 #
 #   find_package(OrbisMesa REQUIRED)
 #   target_link_libraries(mygame PRIVATE OrbisMesa::GL)
 #
-# ⚠ THIS PROJECT COMPILES NOTHING - project(... NONE). Mesa is built by meson, by
-# build-support/orbis/build.sh, and that build is paired with orbis-compat's include/ by a content
-# hash (mesa-ps4's release.yml records orbis-compat-include-sha256; the kit's make-sdk-bundle.sh
-# refuses a bundle whose two halves disagree). A CMake project that COMPILED any of this would be a
-# second Mesa, unpaired, and the pairing machinery could not see it. So this file only packages what
-# is already in build-orbis, which is also why it costs a second rather than an afternoon.
+# ⚠ THIS PROJECT COMPILES NOTHING - project(... NONE). Mesa is built by meson (orbsdk's
+# ports/orbis-mesa.sh), against orbsdk's sysroot, and orbsdk stamps the installed portlib with that
+# sysroot's ABI; a consumer on other headers is refused at configure time (orbsdk decision-17). A
+# CMake project that compiled any of this would be a second Mesa the stamp does not describe.
 #
 # ⚠ AND IT RECORDS NO NEW NOTION OF WHICH MESA THIS IS. The version comes out of the tree's own
-# VERSION file - the same string meson puts in libgallium-<ver>.a and the release workflow puts in
-# manifest.txt as mesa-version - and the commit is the same `git rev-parse HEAD` that workflow writes
-# as mesa-commit. Nothing here hashes orbis-compat's include/ tree: that measurement exists in three
-# places already (mesa-ps4's release.yml, the kit's make-sdk-bundle.sh, and the bundle's own
-# BUNDLE.txt), a fourth implementation of it could drift from the other three, and a package that
-# claimed to have checked the pairing when it had not would be worse than one that does not claim it.
-# Pairing stays where it is: mesa/manifest.txt, which travels in the bundle beside this prefix.
+# VERSION file - the same string meson puts in libgallium-<ver>.a - and the commit is `git rev-parse
+# HEAD` of this tree.
 #
 # ⚠ WHY A PACKAGE AT ALL, MEASURED 2026-09-19. The SDL2 portlib cannot give any consumer zero lines
 # without this one. ld.lld --why-extract on libSDL2.a: SDL_assert.o -> SDL.o -> SDL_video.o ->
@@ -34,14 +31,13 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-# CMake reads CMAKE_TOOLCHAIN_FILE when project() runs, so PS4 and ORBIS_PORTLIBS_DIR do not exist
-# before this line and a guard placed above it could only ever fire. (The kit's release test G1/G2
-# assert exactly this about hello's guard; the same rule applies here.)
+# CMake reads CMAKE_TOOLCHAIN_FILE when project() runs, so PS4 does not exist before this line and a
+# guard placed above it could only ever fire.
 project(orbis_mesa_portlib NONE)
 
 if(NOT PS4)
   message(FATAL_ERROR
-    "configure with -DCMAKE_TOOLCHAIN_FILE=<kit>/cmake/ps4-openorbis.cmake. This directory installs "
+    "configure with -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake. This directory installs "
     "the PS4 Mesa archives as a portlib; it is not a host build of Mesa.")
 endif()
 
@@ -199,26 +195,14 @@ endif()
 #
 # ⚠ lib/, PINNED BEFORE GNUInstallDirs CAN SAY lib64, and the install prefix defaulted to the
 # toolchain's portlibs prefix rather than /usr/local. Both for the reasons SDL2/orbis/CMakeLists.txt
-# spells out at length: the prefix belongs to the TARGET, ps4-openorbis.cmake looks in
-# portlibs/lib/pkgconfig either way, the bundle stages one fixed layout, and an install of
-# cross-compiled archives must never be able to land in the host's /usr/local/lib.
+# spells out at length: the prefix belongs to the TARGET, cmake/orbsdk.cmake looks in
+# portlibs/lib/pkgconfig either way, and an install of cross-compiled archives must never be able to
+# land in the host's /usr/local/lib.
 set(CMAKE_INSTALL_LIBDIR "lib" CACHE PATH "the portlib prefix's layout is fixed; see the comment")
-# ⚠ BEFORE GNUInstallDirs, AND IT USED TO BE AFTER IT. GNUInstallDirs computes
-# CMAKE_INSTALL_FULL_INCLUDEDIR and _FULL_LIBDIR from the prefix AS IT STANDS WHEN IT IS INCLUDED,
-# and configure_package_config_file bakes those two into OrbisMesaConfig.cmake through PATH_VARS.
-# With the default forced afterwards the files installed into the portlibs prefix - correctly - and
-# the config beside them said /usr/local/include, so every consumer died at
-#
-#   File or directory /usr/local/include referenced by variable OrbisMesa_INCLUDE_DIR does not exist
-#
-# Measured 2026-09-20: it hid for as long as every install passed -DCMAKE_INSTALL_PREFIX by hand,
-# and surfaced the first time somebody relied on the default this block exists to provide. An
-# install that lands in one prefix and describes another is worse than one that refuses.
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND ORBIS_PORTLIBS_DIR)
-  set(CMAKE_INSTALL_PREFIX "${ORBIS_PORTLIBS_DIR}" CACHE PATH "" FORCE)
-  message(STATUS "OrbisMesa: install prefix defaulted to the portlibs prefix ${CMAKE_INSTALL_PREFIX}")
-endif()
-
+# ⚠ THE PREFIX MUST BE FINAL BEFORE GNUInstallDirs, which computes CMAKE_INSTALL_FULL_INCLUDEDIR and
+# _FULL_LIBDIR from it, and configure_package_config_file bakes those into OrbisMesaConfig.cmake. On
+# 2026-09-20 a default forced after it wrote /usr/local/include into a package installed in the
+# portlibs prefix. cmake/orbsdk.cmake sets the prefix before project(), so it is final here.
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
@@ -281,8 +265,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OrbisMesaConfig.cmake"
 # test/run-package-test.sh step 5.
 #
 # ⚠ AND THE PREFIX IS RELATIVE TO THE .pc FILE. This prefix is installed once and then MOVED:
-# release/make-sdk-bundle.sh stages it into a tarball somebody else unpacks elsewhere, and the cut
-# refuses a package file that contains its own absolute path. ${pcfiledir} is pkg-config >= 0.29 and
+# a prefix is copied and unpacked elsewhere, and a package file that contains its own absolute path
+# resolves on one machine only. ${pcfiledir} is pkg-config >= 0.29 and
 # every pkgconf. Same reasoning as sdl2.pc's.
 set(prefix "\${pcfiledir}/../..")
 set(exec_prefix "\${prefix}")

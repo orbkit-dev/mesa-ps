@@ -9,8 +9,8 @@
 # `-L${libdir} -lz` and a consumer that greps for it finds it here.
 #
 # ⚠ AND THE PREFIX IS RELATIVE TO THIS FILE. The prefix is installed once and then MOVED:
-# release/make-sdk-bundle.sh stages it into a tarball somebody unpacks elsewhere, and that cut
-# REFUSES a package file containing its own absolute path. ${pcfiledir} is pkg-config >= 0.29 and
+# a prefix is copied and unpacked elsewhere, and a package file containing its own absolute path
+# resolves on one machine only. ${pcfiledir} is pkg-config >= 0.29 and
 # every pkgconf. Same reasoning as sdl2.pc's and orbis-mesa-gl.pc's.
 prefix=@prefix@
 exec_prefix=@exec_prefix@

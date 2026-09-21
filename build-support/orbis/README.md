@@ -54,7 +54,7 @@ and Mesa supports FreeBSD — so meson's own arms and Mesa's build plumbing need
 `__FreeBSD__` is defined while none of FreeBSD's libc interfaces exist: no `sys/umtx.h`, no
 `machine/cpu.h`, no `struct kinfo_file`, no `KERN_PROC_ARGS`; and `cpu_set_t` is present but spelled the
 Linux way and hidden behind `_GNU_SOURCE`. So the two halves of "FreeBSD" get opposite answers, and
-`orbis-compat/cmake/orbis.ini.in` spells out which is which — raw `__FreeBSD__` is kept and load-bearing for the futex,
+the cross file (orbsdk's `ports/orbis-mesa.sh` generates it from the sysroot) spells out which is which — raw `__FreeBSD__` is kept and load-bearing for the futex,
 `DETECT_OS_FREEBSD` is suppressed because that is what `util/` uses to reach for FreeBSD's *libc*.
 
 **Two, and it is the one that made the build work.** Mesa spells "there is no DRM kernel interface" as
@@ -67,8 +67,8 @@ and 244 errors to zero. Account in `~/src-ps4/ps4-mesa-docs/docs/research/03-the
 
 | path | what |
 |---|---|
-| ~~`cross/`~~ | **moved 2026-08-21** to `orbis-compat/cmake/orbis.ini.in`, beside `ps4-openorbis.cmake`. The two are the same job for two build systems and were drifting apart in separate repositories; `build.sh` reads it from there |
-| ~~`shims/`~~ | **gone.** The seven headers OpenOrbis does not ship live in `orbis-compat`, which every component of this port already needs; the cross file puts its include directory first |
+| ~~`cross/`~~ | **gone.** On the orbsdk branch the cross file is generated from orbsdk's sysroot by orbsdk's `ports/orbis-mesa.sh`, with the same compile and link line as `cmake/orbsdk.cmake` |
+| ~~`shims/`~~ | **gone.** The headers OpenOrbis does not ship are in orbsdk's sysroot, which is the only header tree the cross file names |
 | ~~`cts/`~~ | **moved 2026-08-21.** The run configuration and `qpa-status.py` are in the CTS fork at `targets/orbis/`; the account of what the CTS found is `ps4-mesa-docs/cts.md` |
 | `tools/linkprobe.{c,sh}` | links a minimal PS4 executable against the driver. An archive is not a driver until something links it |
 | `tools/infoprobe.c` | enumerates and dumps `radeon_info` without `vkCreateDevice`, so the dump is not truncated by a cleanup path |

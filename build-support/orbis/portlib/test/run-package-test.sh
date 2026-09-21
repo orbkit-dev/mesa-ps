@@ -3,8 +3,7 @@
 # of a copy of package-consumer/ that sits outside this checkout, so nothing it compiles or links can
 # reach Mesa's sources or its build tree.
 #
-#   ORBIS_KIT_DIR=<kit> OO_PS4_TOOLCHAIN=<sdk> ORBIS_COMPAT_DIR=<overlay> \
-#     ORBIS_MESA_BUILD=<mesa>/build-orbis  build-support/orbis/portlib/test/run-package-test.sh
+#   ORBSDK_ROOT=<orbsdk> ORBIS_MESA_BUILD=<meson build> build-support/orbis/portlib/test/run-package-test.sh
 #
 # Optional: WORKDIR=<dir> to keep the artefacts.
 #
@@ -13,7 +12,7 @@
 #   2. grep the installed package for this checkout's path - a package file that still named
 #      build-orbis would link the RIGHT archives for the WRONG reason, and it is invisible here while
 #      the build tree is still on disk. It is not invisible to somebody who unpacks a bundle.
-#   3. configure and build the consumer from a COPY, with only -DORBIS_PORTLIBS_DIR pointing at the
+#   3. configure and build the consumer from a COPY, with only -DORBSDK_PORTLIBS pointing at the
 #      prefix. Its CMakeLists.txt contains no archive group, so if the package does not carry one
 #      nothing links.
 #   4. read the archive group back off the generated link line and off the linked executables, and
@@ -28,8 +27,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PORTLIB="$(cd "$HERE/.." && pwd -P)"
 MESASRC="$(cd "$PORTLIB/../../.." && pwd -P)"
 
-: "${ORBIS_KIT_DIR:?set ORBIS_KIT_DIR to an orbis-porting-kit checkout}"
-TOOLCHAIN="$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake"
+: "${ORBSDK_ROOT:?set ORBSDK_ROOT to an orbsdk checkout}"
+TOOLCHAIN="$ORBSDK_ROOT/cmake/orbsdk.cmake"
 [ -f "$TOOLCHAIN" ] || { echo "no toolchain file at $TOOLCHAIN" >&2; exit 1; }
 MESABUILD="${ORBIS_MESA_BUILD:-$MESASRC/build-orbis}"
 
@@ -80,7 +79,7 @@ fi
 say "2. the installed package must not mention $MESASRC"
 # ⚠ TEXT FILES ONLY. The archives themselves legitimately carry the build directory in their debug
 # info and in __FILE__ strings; it is the PACKAGE FILES - the config file, the .pc files - that must
-# resolve from their own location, which is what make-sdk-bundle.sh refuses a prefix for.
+# resolve from their own location.
 if grep -rl --binary-files=without-match "$MESASRC" "$PREFIX/lib/cmake" "$PREFIX/lib/pkgconfig" 2>/dev/null | grep -q .; then
   grep -rn --binary-files=without-match "$MESASRC" "$PREFIX/lib/cmake" "$PREFIX/lib/pkgconfig" 2>/dev/null | head -5 >&2
   bad "a package file points back into the checkout: it would resolve on this machine only"
@@ -106,7 +105,7 @@ for forbidden in -- start-group whole-archive libEGL.a libgallium ORBIS_MESA_BUI
   fi
 done
 cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-      -DORBIS_PORTLIBS_DIR="$PREFIX" \
+      -DORBSDK_PORTLIBS="$PREFIX" \
       >"$WORKDIR/consumer-configure.log" 2>&1 \
   || { tail -30 "$WORKDIR/consumer-configure.log" >&2; bad "find_package(OrbisMesa) failed"; }
 grep -E "^-- consumer:" "$WORKDIR/consumer-configure.log" || true
@@ -243,8 +242,10 @@ if grep -rqs --binary-files=without-match "$PREFIX/include/EGL/egl.h" "$WORKDIR/
 else
   bad "the consumer did not compile $PREFIX/include/EGL/egl.h - the package's include dir lost to the SDK's Piglet headers"
 fi
-if grep -rqs --binary-files=without-match "$OO_PS4_TOOLCHAIN/include/EGL/egl.h" "$WORKDIR/consumer-build"; then
-  bad "the consumer compiled the SDK's $OO_PS4_TOOLCHAIN/include/EGL/egl.h - that is Piglet's EGL, not Mesa's"
+# orbsdk's sysroot carries the SDK's headers, Piglet's EGL among them.
+SYSROOT_EGL="${ORBSDK_SYSROOT:-$ORBSDK_ROOT/build/sysroot}/usr/include/EGL/egl.h"
+if grep -rqs --binary-files=without-match "$SYSROOT_EGL" "$WORKDIR/consumer-build"; then
+  bad "the consumer compiled the sysroot's $SYSROOT_EGL - that is Piglet's EGL, not Mesa's"
 fi
 
 say "5. pkg-config, with PKG_CONFIG_LIBDIR pointed at the prefix"
