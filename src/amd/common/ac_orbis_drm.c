@@ -2388,15 +2388,19 @@ orbis_futex_timed_waiter(void *arg)
    return NULL;
 }
 
-/* The shim's own clock probe, read through an extern rather than an include: sys/umtx.h owns a
- * static bucket table and a link-time sentinel that makes a second includer fail, so this file must
- * NOT include it. Only the console build has the shim at all. */
+/* The shim's own probes, read through externs rather than an include: sys/umtx.h owns a static bucket
+ * table and a link-time sentinel that makes a second includer fail, so this file must NOT include it.
+ *
+ * ⚠ WEAK, BECAUSE THE SHIM IS NOW OPTIONAL. orbsdk's sysroot ships FreeBSD's own <sys/umtx.h> since
+ * ORB-18, so futex.c calls libkernel's _umtx_op and there is no shim to ask; with orbsdk's userland
+ * shim on the include path instead (the A/B in ORB-35) these light up again. A weak reference nothing
+ * defines reads as 0, which the call sites below test for. */
 #if defined(__PS4__)
-extern int orbis_umtx_cond_clock_probed(void);
-extern int64_t orbis_umtx_cond_probe_ms(void);
-extern int orbis_umtx_waiter_count(void);
-extern int orbis_umtx_waiter_at(int i, uint64_t *thread, const void **addr, uint64_t *since_ns);
-extern uint64_t orbis_umtx_now_ns(void);
+extern int orbis_umtx_cond_clock_probed(void) __attribute__((weak));
+extern int64_t orbis_umtx_cond_probe_ms(void) __attribute__((weak));
+extern int orbis_umtx_waiter_count(void) __attribute__((weak));
+extern int orbis_umtx_waiter_at(int i, uint64_t *thread, const void **addr, uint64_t *since_ns) __attribute__((weak));
+extern uint64_t orbis_umtx_now_ns(void) __attribute__((weak));
 #endif
 
 static void
@@ -2410,10 +2414,13 @@ orbis_selftest_futex_timed(void)
     * fails, this line separates "the deadline was converted onto the wrong clock" from "the probe
     * chose the wrong clock to convert onto" - two different repairs that look identical without it.
     * The measured interval is against a 20 ms target. */
-   mesa_logi("orbis-drm: futex shim: condition variables measure deadlines against %s "
-             "(the probe's own 20 ms wait took %lld ms)",
-             orbis_umtx_cond_clock_probed() == CLOCK_MONOTONIC ? "CLOCK_MONOTONIC" : "CLOCK_REALTIME",
-             (long long)orbis_umtx_cond_probe_ms());
+   if (orbis_umtx_cond_clock_probed != NULL && orbis_umtx_cond_probe_ms != NULL)
+      mesa_logi("orbis-drm: futex shim: condition variables measure deadlines against %s "
+                "(the probe's own 20 ms wait took %lld ms)",
+                orbis_umtx_cond_clock_probed() == CLOCK_MONOTONIC ? "CLOCK_MONOTONIC" : "CLOCK_REALTIME",
+                (long long)orbis_umtx_cond_probe_ms());
+   else
+      mesa_logi("orbis-drm: futex: _umtx_op is libkernel's, not orbsdk's shim; no clock probe");
 #endif
 
    if (pthread_create(&th, NULL, orbis_futex_timed_waiter, &p) != 0) {
@@ -2582,8 +2589,10 @@ orbis_watchdog_thread(void *arg)
 #if defined(__PS4__)
       unsigned sleepers = 0;
       {
-         const int n = orbis_umtx_waiter_count();
-         const uint64_t now = orbis_umtx_now_ns();
+         /* Only the shim keeps this register; libkernel's _umtx_op tells nobody who is asleep. */
+         const int n = (orbis_umtx_waiter_count != NULL && orbis_umtx_now_ns != NULL &&
+                        orbis_umtx_waiter_at != NULL) ? orbis_umtx_waiter_count() : 0;
+         const uint64_t now = n > 0 ? orbis_umtx_now_ns() : 0;
          for (int i = 0; i < n; i++) {
             uint64_t thread = 0, since = 0;
             const void *addr = NULL;
