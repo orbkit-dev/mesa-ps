@@ -224,6 +224,50 @@ free_lru_file_list(struct list_head *lru_file_list)
    free(lru_file_list);
 }
 
+/* stat an entry of a directory we are walking, by path rather than through the directory's fd.
+ *
+ * This was fstatat(dirfd(dir), d_name, ...) and the PlayStation 4 cannot do that. Measured on
+ * hardware 2026-09-23 (orbsdk ORB-67, ORB-81): fstatat is not implemented at all, and openat - the
+ * only call libkernel exports that takes a directory fd - returns EPERM when given a real one, so
+ * there is nothing to implement it on top of. The call therefore returned -1 for every entry,
+ * choose_lru_file_matching() collected nothing, and the cache never evicted anything: it grew until
+ * the filesystem filled. Nothing reported it, because a failed stat is indistinguishable here from a
+ * directory with no eligible files.
+ *
+ * Joining the path costs an allocation per entry on a pass that already allocates per candidate, and
+ * it is what the function does at its end anyway to build the returned names. It also loses
+ * AT_SYMLINK_NOFOLLOW at the first call site, which on that platform is a no-op - the filesystem has
+ * no symbolic links - and on others is a behaviour change worth noting if this goes upstream: the
+ * count would follow a link to a regular file where it used to skip it.
+ *
+ * ⚠ AND ON THE PLAYSTATION 4 THE EVICTION IS NOT LEAST-RECENTLY-USED, because st_atime is not an
+ * access time there. Measured 2026-09-23: after writing a file and reading a byte from it a second
+ * later, st_atime did not move, and it sat 195326 seconds BEHIND st_mtime - a stale value unrelated to
+ * the file rather than a frozen one. With every candidate reporting the same atime,
+ * `sb.st_atime < entry->lru_atime` is false after the first, so each pass collects one file instead of
+ * a tenth of the directory.
+ *
+ * That is left alone deliberately. disk_cache.c evicts up to 8 times per oversized put, so one file
+ * per pass still bounds the cache, and what is lost is only the ordering: eviction becomes whichever
+ * file readdir returns first in a randomly chosen subdirectory, i.e. roughly random. Switching the key
+ * to st_mtime would restore an ordering, but it would be first-in-first-out, and FIFO is a worse
+ * approximation of LRU than random eviction is for a cache with long-lived hot entries - a shader
+ * compiled once and used every frame would go before one compiled recently and never reused. So the
+ * arbitrary order is both the smaller divergence from upstream and the better policy of the two
+ * available. orbsdk ORB-81 and doc-5, which lists the other stat fields this filesystem does not fill.
+ */
+static int
+stat_in_dir(const char *dir_path, const char *name, struct stat *out)
+{
+   char *path;
+   if (asprintf(&path, "%s/%s", dir_path, name) < 0)
+      return -1;
+
+   const int rc = stat(path, out);
+   free(path);
+   return rc;
+}
+
 /* Given a directory path and predicate function, create a linked list of entrys
  * with the oldest access time in that directory for which the predicate
  * returns true.
@@ -245,8 +289,6 @@ choose_lru_file_matching(const char *dir_path,
    if (dir == NULL)
       return NULL;
 
-   const int dir_fd = dirfd(dir);
-
    /* First count the number of files in the directory */
    unsigned total_file_count = 0;
    while ((dir_ent = readdir(dir)) != NULL) {
@@ -257,7 +299,7 @@ choose_lru_file_matching(const char *dir_path,
 #else
       struct stat st;
 
-      if (fstatat(dir_fd, dir_ent->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+      if (stat_in_dir(dir_path, dir_ent->d_name, &st) == 0) {
          if (S_ISREG(st.st_mode)) {
             total_file_count++;
          }
@@ -282,7 +324,7 @@ choose_lru_file_matching(const char *dir_path,
          break;
 
       struct stat sb;
-      if (fstatat(dir_fd, dir_ent->d_name, &sb, 0) == 0) {
+      if (stat_in_dir(dir_path, dir_ent->d_name, &sb) == 0) {
          struct lru_file *entry = NULL;
          if (!list_is_empty(lru_file_list))
             entry = list_first_entry(lru_file_list, struct lru_file, node);
