@@ -227,6 +227,7 @@ zink_destroy_resource_object(struct zink_screen *screen, struct zink_resource_ob
    if (!obj->dt)
       zink_destroy_resource_surface_cache(screen, &obj->surface_cache, obj->is_buffer);
    simple_mtx_destroy(&obj->surface_mtx);
+   u_rwlock_destroy(&obj->copy_lock);
    if (!obj->dt && zink_debug & ZINK_DEBUG_MEM)
       zink_debug_mem_del(screen, obj->bo);
    for (unsigned i = 0; i < ARRAY_SIZE(obj->copies); i++)
