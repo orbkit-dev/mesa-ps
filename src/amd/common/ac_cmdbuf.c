@@ -252,8 +252,10 @@ gfx6_init_graphics_preamble_state(const struct ac_preamble_state *state,
    if (!info->has_clear_state)
       ac_pm4_set_reg(pm4, R_028A1C_VGT_HOS_MIN_TESS_LEVEL, fui(0));
 
-   if (!info->has_clear_state) {
+   if (!info->has_clear_state || info->has_clear_state_naninf_bug)
       ac_pm4_set_reg(pm4, R_028820_PA_CL_NANINF_CNTL, 0);
+
+   if (!info->has_clear_state) {
       ac_pm4_set_reg(pm4, R_028AC0_DB_SRESULTS_COMPARE_STATE0, 0x0);
       ac_pm4_set_reg(pm4, R_028AC4_DB_SRESULTS_COMPARE_STATE1, 0x0);
       ac_pm4_set_reg(pm4, R_028AC8_DB_PRELOAD_CONTROL, 0x0);

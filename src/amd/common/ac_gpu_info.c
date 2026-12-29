@@ -1101,6 +1101,8 @@ void ac_fill_bug_info(struct radeon_info *info)
                                            info->family != CHIP_RENOIR &&
                                            info->family != CHIP_RAVEN2;
 
+   info->has_clear_state_naninf_bug = info->family == CHIP_LIVERPOOL;
+
    info->has_streamout_vgt_hang_bug = info->family == CHIP_HAWAII ||
                                       info->family == CHIP_TONGA ||
                                       info->family == CHIP_FIJI;
@@ -2077,6 +2079,7 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    fprintf(f, "    has_smem_partial_oob_access_bug = %i\n", info->has_smem_partial_oob_access_bug);
    fprintf(f, "    has_out_of_order_uncached_l2 = %i\n", info->has_out_of_order_uncached_l2);
    fprintf(f, "    has_cp_dma_unaligned_copy_perf_issue = %i\n", info->has_cp_dma_unaligned_copy_perf_issue);
+   fprintf(f, "    has_clear_state_naninf_bug = %i\n", info->has_clear_state_naninf_bug);
 
    if (info->gfx_level < GFX12) {
       fprintf(f, "Display features:\n");
