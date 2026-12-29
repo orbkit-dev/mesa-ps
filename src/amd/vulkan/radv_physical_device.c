@@ -32,6 +32,7 @@
 #include "radv_physical_device.h"
 #include "radv_pipeline_rt.h"
 #include "radv_video.h"
+#include "radv_winsys_info.h"
 #include "radv_wsi.h"
 
 #ifdef _WIN32
@@ -3210,15 +3211,6 @@ radv_GetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDevice physicalDevice, ui
 }
 
 #ifdef _WIN32
-struct radeon_winsys_heap_info {
-   uint64_t allocated_vram;
-   uint64_t vram_usage;
-   uint64_t allocated_vram_vis;
-   uint64_t vram_vis_usage;
-   uint64_t allocated_gtt;
-   uint64_t gtt_usage;
-};
-
 static void
 radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
 {

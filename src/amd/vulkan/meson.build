@@ -216,6 +216,7 @@ libradv_files = files(
   'radv_video_enc.c',
   'radv_wsi.c',
   'radv_wsi.h',
+  'radv_winsys_info.h',
 )
 
 if not with_platform_windows
