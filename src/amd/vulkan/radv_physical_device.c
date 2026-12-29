@@ -35,9 +35,8 @@
 #include "radv_winsys_info.h"
 #include "radv_wsi.h"
 
-#ifdef _WIN32
-typedef void *drmDevicePtr;
-#else
+#include "ac_linux_drm.h"
+#if MESA_SYSTEM_HAS_KMS_DRM
 #include "drm-uapi/amdgpu_drm.h"
 #include "util/os_drm.h"
 #include "winsys/amdgpu/radv_amdgpu_winsys_public.h"
@@ -896,8 +895,8 @@ radv_physical_device_get_supported_extensions(const struct radv_physical_device 
       .EXT_mutable_descriptor_type = true, /* Trivial promotion from VALVE. */
       .EXT_nested_command_buffer = true,
       .EXT_non_seamless_cube_map = true,
+#if MESA_SYSTEM_HAS_KMS_DRM
       .EXT_pci_bus_info = true,
-#ifndef _WIN32
       .EXT_physical_device_drm = true,
 #endif
       .EXT_pipeline_creation_cache_control = true,
@@ -2140,7 +2139,7 @@ radv_get_physical_device_properties(struct radv_physical_device *pdev)
           */
          pdev->info.family != CHIP_NAVI21 && pdev->info.family != CHIP_NAVI22 && pdev->info.family != CHIP_VANGOGH,
 
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
       /* VK_EXT_pci_bus_info */
       .pciDomain = pdev->bus_info.domain,
       .pciBus = pdev->bus_info.bus,
@@ -2477,7 +2476,7 @@ radv_get_physical_device_properties(struct radv_physical_device *pdev)
    p->identicalMemoryTypeRequirements = false;
 
    /* VK_EXT_physical_device_drm */
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
    if (pdev->available_nodes & (1 << DRM_NODE_PRIMARY)) {
       p->drmHasPrimary = true;
       p->drmPrimaryMajor = (int64_t)major(pdev->primary_devid);
@@ -2539,7 +2538,7 @@ radv_physical_device_destroy(struct vk_physical_device *vk_device)
    if (pdev->wsi_syncobj_fd != -1)
       close(pdev->wsi_syncobj_fd);
    simple_mtx_destroy(&pdev->drm_device_mtx);
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
    if (pdev->drm_device)
       ac_drm_device_deinitialize(pdev->drm_device);
 #endif
@@ -2600,7 +2599,7 @@ static VkResult
 radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm_device,
                                 struct radv_physical_device **pdev_out)
 {
-#ifdef _WIN32
+#if !MESA_SYSTEM_HAS_KMS_DRM
    assert(drm_device == NULL);
    return VK_ERROR_INCOMPATIBLE_DRIVER;
 #else
@@ -2962,7 +2961,7 @@ fail_fd:
 VkResult
 create_drm_physical_device(struct vk_instance *vk_instance, struct _drmDevice *device, struct vk_physical_device **out)
 {
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
    bool supported_device = false;
 
    if (!(device->available_nodes & (1 << DRM_NODE_RENDER)))
@@ -3210,7 +3209,7 @@ radv_GetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDevice physicalDevice, ui
    }
 }
 
-#ifdef _WIN32
+#if !MESA_SYSTEM_HAS_KMS_DRM
 static void
 radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
 {

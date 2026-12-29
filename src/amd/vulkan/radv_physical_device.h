@@ -29,7 +29,7 @@
 #include "vk_sync.h"
 #include "vk_sync_timeline.h"
 
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
 #include <xf86drm.h>
 #endif
 
@@ -159,7 +159,7 @@ struct radv_physical_device {
    /* Bitmask of memory types that are device coherent. */
    uint32_t memory_types_device_coherent;
 
-#ifndef _WIN32
+#if MESA_SYSTEM_HAS_KMS_DRM
    int available_nodes;
    drmPciBusInfo bus_info;
 

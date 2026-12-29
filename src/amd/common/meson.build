@@ -203,7 +203,7 @@ if with_gfx_compute
   )
 endif
 
-if not with_platform_windows
+if system_has_kms_drm
   amd_common_files += files(
     'ac_linux_drm.c',
   )
@@ -271,7 +271,7 @@ executable(
   build_by_default: with_tools.contains('amd')
 )
 
-if with_tests and not with_platform_windows
+if with_tests and system_has_kms_drm
   test(
     'ac_surface_modifier_test',
     executable(

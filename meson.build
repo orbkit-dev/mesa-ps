@@ -795,7 +795,7 @@ _libdrm_checks = {
   },
   'amdgpu': {
     'version': '2.4.133',
-    'enabled': (with_amd_vk and not with_platform_windows) or with_gallium_radeonsi,
+    'enabled': (with_amd_vk and system_has_kms_drm) or with_gallium_radeonsi,
   },
 }
 

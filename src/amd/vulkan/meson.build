@@ -219,7 +219,7 @@ libradv_files = files(
   'radv_winsys_info.h',
 )
 
-if not with_platform_windows
+if system_has_kms_drm
   libradv_files += files(
     'winsys/amdgpu/radv_amdgpu_bo.c',
     'winsys/amdgpu/radv_amdgpu_bo.h',
