@@ -582,6 +582,9 @@ VkResult wsi_headless_init_wsi(struct wsi_device *wsi_device,
 void wsi_headless_finish_wsi(struct wsi_device *wsi_device,
                              const VkAllocationCallbacks *alloc);
 
+/* Puts the swapchains of the headless platform on a console's display. */
+void wsi_console_init_wsi(struct wsi_device *wsi_device);
+
 VK_DEFINE_NONDISP_HANDLE_CASTS(wsi_swapchain, base, VkSwapchainKHR,
                                VK_OBJECT_TYPE_SWAPCHAIN_KHR)
 

@@ -275,6 +275,10 @@ wsi_device_init(struct wsi_device *wsi,
       goto fail;
 #endif
 
+#ifdef HAVE_ORBIS_PLATFORM
+   wsi_console_init_wsi(wsi);
+#endif
+
    present_mode = os_get_option("MESA_VK_WSI_PRESENT_MODE");
    if (present_mode) {
       if (!strcmp(present_mode, "fifo")) {

@@ -34,6 +34,15 @@ else
   files_vulkan_wsi += files('wsi_common_headless.c')
 endif
 
+if with_platform_orbis
+  files_vulkan_wsi += files('wsi_console.c')
+  if cc.get_define('__PS4__') != ''
+    files_vulkan_wsi += files('wsi_console_orbis.c')
+  else
+    files_vulkan_wsi += files('wsi_console_host.c')
+  endif
+endif
+
 if with_platform_macos
   files_vulkan_wsi += files('wsi_common_metal.c', 'wsi_common_metal_layer.m')
 endif
