@@ -500,6 +500,9 @@ struct radeon_info {
 bool ac_query_gpu_info(int fd, void *dev_p, struct radeon_info *info,
                        bool require_pci_bus_info,
                        bool compiler_compat_mode);
+bool ac_derive_gpu_info(struct radeon_info *info, const struct drm_amdgpu_info_device *device_info,
+                        const struct amdgpu_gpu_info *amdinfo,
+                        const struct drm_amdgpu_memory_info *meminfo, bool compiler_compat_mode);
 void ac_fill_compiler_info(struct radeon_info *info,
                            const struct drm_amdgpu_info_device *device_info, bool compat_mode);
 void ac_fill_tiling_info(struct radeon_info *info, const struct amdgpu_gpu_info *amdinfo);
