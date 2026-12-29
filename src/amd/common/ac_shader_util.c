@@ -505,14 +505,14 @@ ac_get_vtx_format_info(enum amd_gfx_level level, bool has_alpha_adjust_bug, enum
  * offset is 2 for R16G16B16A16_SNORM).
  */
 static bool
-is_fetch_size_safe(const enum amd_gfx_level gfx_level, const struct ac_vtx_format_info* vtx_info,
+is_fetch_size_safe(const bool needs_aligned, const struct ac_vtx_format_info* vtx_info,
                    const unsigned offset, const unsigned alignment, const unsigned channels)
 {
    if (!(vtx_info->has_hw_format & BITFIELD_BIT(channels - 1)))
       return false;
 
    unsigned vertex_byte_size = vtx_info->chan_byte_size * channels;
-   return (gfx_level >= GFX7 && gfx_level <= GFX9) ||
+   return !needs_aligned ||
           (offset % vertex_byte_size == 0 && MAX2(alignment, 1) % vertex_byte_size == 0);
 }
 
@@ -521,7 +521,7 @@ is_fetch_size_safe(const enum amd_gfx_level gfx_level, const struct ac_vtx_forma
  * instructions without triggering alignment-related issues.
  */
 unsigned
-ac_get_safe_fetch_size(const enum amd_gfx_level gfx_level, const struct ac_vtx_format_info* vtx_info,
+ac_get_safe_fetch_size(const bool needs_aligned, const struct ac_vtx_format_info* vtx_info,
                        const unsigned offset, const unsigned max_channels, const unsigned alignment,
                        const unsigned num_channels)
 {
@@ -530,13 +530,13 @@ ac_get_safe_fetch_size(const enum amd_gfx_level gfx_level, const struct ac_vtx_f
       return vtx_info->num_channels;
 
    /* Early exit if the specified number of channels is fine. */
-   if (is_fetch_size_safe(gfx_level, vtx_info, offset, alignment, num_channels))
+   if (is_fetch_size_safe(needs_aligned, vtx_info, offset, alignment, num_channels))
       return num_channels;
 
    /* First, assume that more load instructions are worse and try using a larger data format. */
    unsigned new_channels = num_channels + 1;
    while (new_channels <= max_channels &&
-          !is_fetch_size_safe(gfx_level, vtx_info, offset, alignment, new_channels)) {
+          !is_fetch_size_safe(needs_aligned, vtx_info, offset, alignment, new_channels)) {
       new_channels++;
    }
 
@@ -547,7 +547,7 @@ ac_get_safe_fetch_size(const enum amd_gfx_level gfx_level, const struct ac_vtx_f
    /* Try decreasing load size (at the cost of more load instructions). */
    new_channels = num_channels;
    while (new_channels > 1 &&
-          !is_fetch_size_safe(gfx_level, vtx_info, offset, alignment, new_channels)) {
+          !is_fetch_size_safe(needs_aligned, vtx_info, offset, alignment, new_channels)) {
       new_channels--;
    }
 

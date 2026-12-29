@@ -208,6 +208,8 @@ struct ac_compiler_info {
    uint32_t has_lbpw_tcs_wg_bug : 1;
    /* Pre-GFX9: A bug where the alpha component of 10_10_10_2 formats is always unsigned.*/
    uint32_t has_vtx_format_alpha_adjust_bug : 1;
+   /* Typed vertex fetches must be aligned to the whole element, or they return wrong data. */
+   uint32_t needs_aligned_vtx_fetch : 1;
    /* GFX6-7: SMEM accesses memory even when it's out of bounds */
    uint32_t has_smem_oob_access_bug : 1;
    /* GFX10.3: WRITE_COMPRESS_ENABLE must be 0 for all image loads. */
@@ -230,7 +232,7 @@ struct ac_compiler_info {
    uint32_t has_smem_with_null_prt_bug : 1;
    uint32_t has_desc_resource_level : 1;
 
-   uint32_t reserved : 2;
+   uint32_t reserved : 1;
 };
 
 struct radeon_info {

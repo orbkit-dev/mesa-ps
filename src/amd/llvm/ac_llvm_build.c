@@ -1077,7 +1077,7 @@ LLVMValueRef ac_build_safe_tbuffer_load(struct ac_llvm_context *ctx, LLVMValueRe
       const unsigned fetch_alignment = fetch_align_offset ? 1 << (ffs(fetch_align_offset) - 1) : align_mul;
 
       fetch_num_channels =
-         ac_get_safe_fetch_size(ctx->gfx_level, vtx_info, fetch_const_offset,
+         ac_get_safe_fetch_size(ctx->info->needs_aligned_vtx_fetch, vtx_info, fetch_const_offset,
                                 max_channels - i, fetch_alignment, num_channels - i);
       const unsigned fetch_format = vtx_info->hw_format[fetch_num_channels - 1];
       LLVMValueRef fetch_voffset =

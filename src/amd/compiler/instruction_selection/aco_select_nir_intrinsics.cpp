@@ -1350,8 +1350,8 @@ mtbuf_load_callback(Builder& bld, const LoadEmitInfo& info, unsigned bytes_neede
    /* Calculate maximum number of components loaded according to alignment. */
    unsigned max_fetched_components = bytes_needed / info.component_size;
    max_fetched_components =
-      ac_get_safe_fetch_size(bld.program->gfx_level, vtx_info, info.const_offset, max_components,
-                             alignment, max_fetched_components);
+      ac_get_safe_fetch_size(bld.program->dev.needs_aligned_vtx_fetch, vtx_info, info.const_offset,
+                             max_components, alignment, max_fetched_components);
    const unsigned fetch_fmt = vtx_info->hw_format[max_fetched_components - 1];
    /* Adjust bytes needed in case we need to do a smaller load due to alignment.
     * If a larger format is selected, it's still OK to load a smaller amount from it.

@@ -6427,7 +6427,7 @@ lookup_vs_prolog(struct radv_cmd_buffer *cmd_buffer, const struct radv_shader *v
    uint32_t misaligned_mask = d->vertex_input.vbo_misaligned_mask;
    uint32_t unaligned_mask = d->vertex_input.vbo_unaligned_mask;
    if (d->vertex_input.vbo_misaligned_mask_invalid) {
-      bool misalignment_possible = pdev->info.gfx_level == GFX6 || pdev->info.gfx_level >= GFX10;
+      bool misalignment_possible = pdev->info.compiler_info.needs_aligned_vtx_fetch;
       u_foreach_bit (index, d->vertex_input.vbo_misaligned_mask_invalid & attribute_mask) {
          uint8_t binding = d->vertex_input.bindings[index];
          if (!(cmd_buffer->state.vertex_buffer.bound_mask & BITFIELD_BIT(binding)))
@@ -8617,8 +8617,8 @@ radv_CmdBindVertexBuffers3KHR(VkCommandBuffer commandBuffer, uint32_t firstBindi
       uint64_t addr = size ? binding_info->addressRange.address : 0;
 
       if (!!vertex_buffer->bindings[idx].addr != !!addr ||
-          (addr && ((vertex_buffer->bindings[idx].addr & 0x3) != (addr & 0x3) ||
-                    (binding_info->setStride && (d->vk.vi_binding_strides[idx] & 0x3) != (stride & 0x3))))) {
+          (addr && ((vertex_buffer->bindings[idx].addr & 0x7) != (addr & 0x7) ||
+                    (binding_info->setStride && (d->vk.vi_binding_strides[idx] & 0x7) != (stride & 0x7))))) {
          misaligned_mask_invalid |= d->vertex_input.bindings_match_attrib ? BITFIELD_BIT(idx) : 0xffffffff;
       }
 
@@ -10121,7 +10121,7 @@ radv_CmdSetVertexInputEXT(VkCommandBuffer commandBuffer, uint32_t vertexBindingD
       if (vertex_buffer->bound_mask & BITFIELD_BIT(attrib->binding)) {
          uint32_t stride = binding->stride;
          uint64_t addr = vertex_buffer->bindings[attrib->binding].addr + vertex_input->offsets[loc];
-         if ((chip == GFX6 || chip >= GFX10) && ((stride | addr) & format_align_req_minus_1))
+         if (pdev->info.compiler_info.needs_aligned_vtx_fetch && ((stride | addr) & format_align_req_minus_1))
             vertex_input->vbo_misaligned_mask |= BITFIELD_BIT(loc);
          if ((stride | addr) & component_align_req_minus_1)
             vertex_input->vbo_unaligned_mask |= BITFIELD_BIT(loc);

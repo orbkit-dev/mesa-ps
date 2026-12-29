@@ -253,7 +253,7 @@ const struct ac_vtx_format_info *ac_get_vtx_format_info(enum amd_gfx_level level
                                                         bool has_alpha_adjust_bug,
                                                         enum pipe_format fmt);
 
-unsigned ac_get_safe_fetch_size(const enum amd_gfx_level gfx_level, const struct ac_vtx_format_info* vtx_info,
+unsigned ac_get_safe_fetch_size(const bool needs_aligned, const struct ac_vtx_format_info* vtx_info,
                                 const unsigned offset, const unsigned max_channels, const unsigned alignment,
                                 const unsigned num_channels);
 

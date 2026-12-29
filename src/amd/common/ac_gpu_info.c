@@ -387,6 +387,10 @@ ac_fill_compiler_info(struct radeon_info *info, const struct drm_amdgpu_info_dev
 
    out->has_vtx_format_alpha_adjust_bug = info->gfx_level <= GFX8 && info->family != CHIP_STONEY;
 
+   /* GFX7-9 can fetch unaligned if the kernel sets SH_MEM_CONFIG.ALIGNMENT_MODE. The PlayStation 4's does not. */
+   out->needs_aligned_vtx_fetch =
+      info->gfx_level == GFX6 || info->gfx_level >= GFX10 || info->family == CHIP_LIVERPOOL;
+
    /* On GFX6-7, SMEM instructions access memory when num_records == 0 or offset >= num_records,
     * which causes VM faults when reading a page that isn't mapped. To prevent the VM faults:
     * - Use a mapped VA instead of zeroes for null descriptors
@@ -2229,6 +2233,7 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    fprintf(f, "    has_gfx6_mrt_export_bug = %i\n", info->compiler_info.has_gfx6_mrt_export_bug);
    fprintf(f, "    has_lbpw_tcs_wg_bug = %i\n", info->compiler_info.has_lbpw_tcs_wg_bug);
    fprintf(f, "    has_vtx_format_alpha_adjust_bug = %i\n", info->compiler_info.has_vtx_format_alpha_adjust_bug);
+   fprintf(f, "    needs_aligned_vtx_fetch = %i\n", info->compiler_info.needs_aligned_vtx_fetch);
    fprintf(f, "    has_smem_oob_access_bug = %i\n", info->compiler_info.has_smem_oob_access_bug);
    fprintf(f, "    has_image_load_dcc_bug = %i\n", info->compiler_info.has_image_load_dcc_bug);
    fprintf(f, "    has_ls_vgpr_init_bug = %i\n", info->compiler_info.has_ls_vgpr_init_bug);

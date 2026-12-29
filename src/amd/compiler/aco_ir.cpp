@@ -78,6 +78,8 @@ init_program(Program* program, Stage stage, const struct aco_shader_info* info,
    program->dev.lds_limit = program->gfx_level >= GFX7 ? 65536 : 32768;
    program->dev.has_16bank_lds = options->compiler_info->has_lds_bank_count_16;
 
+   program->dev.needs_aligned_vtx_fetch = options->compiler_info->needs_aligned_vtx_fetch;
+
    program->dev.max_waves_per_simd = options->compiler_info->max_waves_per_simd;
    program->dev.simd_per_cu = options->compiler_info->num_simd_per_compute_unit;
    program->dev.physical_sgprs = options->compiler_info->num_physical_sgprs_per_simd;
