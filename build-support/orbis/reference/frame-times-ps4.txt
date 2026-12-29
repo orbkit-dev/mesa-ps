@@ -1,0 +1,19 @@
+# Frame times on a PS4, 2026-12-29. Driver: mesa-ps4 1a8fc7fda23, whose console code equals fbae286fd756.
+#
+# OpenGothic, Gothic II Gold (English), started with OG_ARGS=-nomenu -benchmark ci in /data/orbis-env.txt.
+# The camera flies a fixed path and the game logs the result. Run 1 fills the shader cache and does not count.
+# The presents wait for vsync.
+opengothic run 1  fps 45.213  low 1% 18.400
+opengothic run 2  fps 45.240  low 1% 17.817
+opengothic run 3  fps 45.188  low 1% 18.407
+opengothic run 4  fps 45.181  low 1% 20.183
+
+# zink: RetroArch 01a4504159, mupen64plus_next f275caf with the port's patches, renderer gliden64, RSP hle.
+# Super Mario 64 (USA), title screen and demo, no input. One run. The log names zink and git-1a8fc7fda2.
+# Presents in each 5 s window from the game's start; 300 is full speed at 60 Hz. The picture was correct.
+retroarch-zink  280 300 300 300 300 300 266 293 300 300
+# This run logged "syncobj wait timed out - the GPU did not finish" 190 times in about a minute. The fence label
+# kept advancing and the frame rate held, so the GPU was not hung. The caller was not identified.
+#
+# The same game with the core's Vulkan renderer (ParaLLEl-RDP), which does not use zink: mostly 230 to 250
+# presents in 5 s, and no such messages in the first 40 s.
