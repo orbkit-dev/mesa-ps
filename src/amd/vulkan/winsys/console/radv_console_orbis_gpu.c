@@ -80,7 +80,7 @@ describe_tiling(struct amdgpu_gpu_info *t)
 }
 
 void
-radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
+radv_console_describe_orbis(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
 {
    memset(gpu, 0, sizeof(*gpu));
 

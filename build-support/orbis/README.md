@@ -28,6 +28,9 @@ installs them with their headers and package files.
 
 It needs x86_64 Linux and nix. It fails when a probe exits with an error, takes too long or writes `FAILED`.
 
+The programs run twice, on the PS4's GPU and on the PS5's. `RADV_CONSOLE_GPU=prospero` selects the PS5's in a program of
+your own. Mesa has no PS5, so its GPU is described as the BC-250's `CHIP_GFX1013`, and no console has confirmed that yet.
+
 `reference/` has the command streams and shaders of nine small programs, and `radeon_info`. A change to the driver that
 moves them must say why. Buffer contents, descriptors among them, are not recorded.
 

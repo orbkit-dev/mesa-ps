@@ -34,6 +34,12 @@
 static uint64_t arena_map;
 static uint64_t arena_phys;
 
+void
+radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
+{
+   radv_console_describe_orbis(va_start, va_end, gpu);
+}
+
 static bool
 map_arena(uint64_t size)
 {

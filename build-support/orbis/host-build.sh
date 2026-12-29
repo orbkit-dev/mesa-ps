@@ -198,13 +198,26 @@ probe gl-frame env RADV_CONSOLE_DUMP_STREAMS=1 RADV_DEBUG=asm ZINK_DEBUG=nobgc,f
   "${BIN}/glframe" &
 wait
 
+# The same programs on the PlayStation 5's GPU.
+for c in draw dispatch indirect-draw indirect-dispatch geometry tessellation conditional image3d meta; do
+  NAMES+=("prospero-${c}")
+  probe "prospero-${c}" env RADV_CONSOLE_GPU=prospero RADV_CONSOLE_DUMP_STREAMS=1 \
+    RADV_DEBUG="asm$([[ ${c} != meta ]] || echo ,metashaders)" "${BIN}/streamprobe" "${c}" &
+done
+NAMES+=(prospero-info prospero-gl-frame)
+probe prospero-info env RADV_CONSOLE_GPU=prospero RADV_DEBUG=info "${BIN}/infoprobe" --create-device &
+probe prospero-gl-frame env RADV_CONSOLE_GPU=prospero RADV_CONSOLE_DUMP_STREAMS=1 RADV_DEBUG=asm \
+  ZINK_DEBUG=nobgc,flushsync mesa_glthread=false "${BIN}/glframe" &
+wait
+
 FAILED=0
 report "${NAMES[@]}" || FAILED=1
 
 echo "== reference"
 reference info info || FAILED=1
+reference prospero-info info || FAILED=1
 for name in "${NAMES[@]}"; do
-  case "${name}" in stream-*|gl-frame) reference "${name}" stream || FAILED=1 ;; esac
+  case "${name}" in prospero-info) ;; stream-*|prospero-*|gl-frame) reference "${name}" stream || FAILED=1 ;; esac
 done
 
 if (( FAILED )); then

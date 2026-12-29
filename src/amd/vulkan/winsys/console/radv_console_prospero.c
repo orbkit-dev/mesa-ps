@@ -9,7 +9,6 @@
 #include "radv_console_platform.h"
 
 #include "util/log.h"
-#include "util/macros.h"
 
 bool
 radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)
@@ -18,13 +17,13 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
    return false;
 }
 
-/* The rest is not reached without an arena. */
-
 void
 radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
 {
-   UNREACHABLE("no arena");
+   radv_console_describe_prospero(va_start, va_end, gpu);
 }
+
+/* The rest is not reached without an arena. */
 
 bool
 radv_console_grant(uint64_t va, uint64_t size)

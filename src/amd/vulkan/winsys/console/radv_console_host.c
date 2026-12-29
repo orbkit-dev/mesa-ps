@@ -13,9 +13,21 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <sched.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+
+void
+radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
+{
+   const char *name = getenv("RADV_CONSOLE_GPU");
+
+   if (name && !strcmp(name, "prospero"))
+      radv_console_describe_prospero(va_start, va_end, gpu);
+   else
+      radv_console_describe_orbis(va_start, va_end, gpu);
+}
 
 bool
 radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)

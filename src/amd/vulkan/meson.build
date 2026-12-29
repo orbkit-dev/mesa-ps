@@ -237,9 +237,12 @@ if with_platform_console
     'winsys/console/radv_console_winsys.c',
     'winsys/console/radv_console_winsys.h',
   )
-  # A computer stands in for the PlayStation 4.
+  # A computer can stand in for each console's GPU.
   if console_name != 'prospero'
     libradv_files += files('winsys/console/orbis_tile_tables.h', 'winsys/console/radv_console_orbis_gpu.c')
+  endif
+  if console_name != 'orbis'
+    libradv_files += files('winsys/console/radv_console_prospero_gpu.c')
   endif
 endif
 

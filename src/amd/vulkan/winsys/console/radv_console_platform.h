@@ -31,6 +31,10 @@ struct radv_console_gpu {
  * cross one. */
 void radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu);
 
+/* What the consoles' implementations of it call. They need no console, so a computer has all of them. */
+void radv_console_describe_orbis(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu);
+void radv_console_describe_prospero(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu);
+
 /* All memory the GPU can address without further work, mapped once per process and never given back.
  *
  * Addresses in [va_start, va_end) are handed out for buffers. They are reserved, but nothing may touch one before
