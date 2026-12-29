@@ -1245,6 +1245,9 @@ radv_update_preambles(struct radv_queue_state *queue, struct radv_device *device
       *has_follower |= !!cmd_buffer->gang.cs;
    }
 
+   if (pdev->info.needs_tess_rings_always && queue->qf == RADV_QUEUE_GENERAL)
+      needs.tess_rings = true;
+
    /* Sanitize scratch size information. */
    needs.scratch_waves =
       needs.scratch_size_per_wave ? MIN2(needs.scratch_waves, UINT32_MAX / needs.scratch_size_per_wave) : 0;

@@ -333,6 +333,7 @@ struct radeon_info {
    bool has_clear_state_naninf_bug; /* CLEAR_STATE leaves garbage in PA_CL_NANINF_CNTL */
    bool has_cmask_bug; /* colour targets with CMASK do not work */
    bool has_3d_tiling_bug; /* tiled 3D images do not work */
+   bool needs_tess_rings_always; /* the ring registers keep values from other programs */
 
    /* Display features. */
    /* There are 2 display DCC codepaths, because display expects unaligned DCC. */
