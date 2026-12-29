@@ -61,10 +61,19 @@ radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, 
    /* What the CPU wrote to memory outside its caches must have arrived. */
    __builtin_ia32_sfence();
 
-   const int32_t err = sceAgcDriverSubmitDcb(&stream);
-   if (err)
+   int32_t err = sceAgcDriverSubmitDcb(&stream);
+   if (err) {
       mesa_loge("radv/console: submission %u was refused: 0x%08x", value, (unsigned)err);
-   return !err;
+      return false;
+   }
+
+   /* The system may stop the GPU here. It kills a program that it wants to close and that gives it no such point. The
+    * GPU also starts at once then: otherwise a submission can wait for the next vertical blank. The price is that the next
+    * submission waits until this one is nearly done. */
+   err = sceAgcSuspendPoint();
+   if (err)
+      mesa_logw("radv/console: sceAgcSuspendPoint after submission %u: 0x%08x", value, (unsigned)err);
+   return true;
 }
 
 void
