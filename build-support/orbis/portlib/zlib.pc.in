@@ -1,0 +1,10 @@
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: zlib
+Description: zlib compression library, built for the PlayStation 4 (Mesa's meson wrap)
+Version: @ORBIS_ZLIB_PC_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lz

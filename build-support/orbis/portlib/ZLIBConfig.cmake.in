@@ -1,0 +1,40 @@
+# find_package(ZLIB), with the names of CMake's own FindZLIB. The archive is the one Mesa was built with.
+#
+# SPDX-License-Identifier: MIT
+
+@PACKAGE_INIT@
+
+set(ZLIB_VERSION_STRING "@ORBIS_ZLIB_VERSION@")
+set(ZLIB_VERSION        "@ORBIS_ZLIB_VERSION@")
+if(ZLIB_VERSION_STRING MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+  set(ZLIB_VERSION_MAJOR "${CMAKE_MATCH_1}")
+  set(ZLIB_VERSION_MINOR "${CMAKE_MATCH_2}")
+  set(ZLIB_VERSION_PATCH "${CMAKE_MATCH_3}")
+  set(ZLIB_VERSION_TWEAK "")
+endif()
+
+set_and_check(ZLIB_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_FULL_INCLUDEDIR@")
+set_and_check(_zlib_libdir     "@PACKAGE_CMAKE_INSTALL_FULL_LIBDIR@")
+set(ZLIB_INCLUDE_DIRS "${ZLIB_INCLUDE_DIR}")
+set(ZLIB_LIBRARY  "${_zlib_libdir}/libz.a")
+
+if(NOT EXISTS "${ZLIB_LIBRARY}")
+  set(ZLIB_FOUND FALSE)
+  set(ZLIB_NOT_FOUND_MESSAGE
+      "the ZLIB package at ${CMAKE_CURRENT_LIST_DIR} names ${ZLIB_LIBRARY}, which does not exist. \
+This prefix is incomplete - it was staged or copied without lib/.")
+  return()
+endif()
+set(ZLIB_LIBRARIES "${ZLIB_LIBRARY}")
+
+if(NOT TARGET ZLIB::ZLIB)
+  add_library(ZLIB::ZLIB STATIC IMPORTED)
+  set_target_properties(ZLIB::ZLIB PROPERTIES
+    IMPORTED_LOCATION "${ZLIB_LIBRARY}"
+    IMPORTED_LINK_INTERFACE_LANGUAGES "C"
+    INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_INCLUDE_DIR}")
+endif()
+
+unset(_zlib_libdir)
+
+check_required_components(ZLIB)

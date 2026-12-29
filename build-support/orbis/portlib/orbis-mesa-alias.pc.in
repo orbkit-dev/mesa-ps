@@ -1,0 +1,10 @@
+# Requires, and not the libraries again: a link group must not be repeated.
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: @ORBIS_MESA_PC_NAME@
+Description: @ORBIS_MESA_PC_DESC@
+Version: @ORBIS_MESA_VERSION_STRING@
+Requires: orbis-mesa-gl

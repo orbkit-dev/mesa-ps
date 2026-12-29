@@ -1,0 +1,134 @@
+# find_package(OrbisMesa)
+#
+#   OrbisMesa::GL       EGL, OpenGL ES, OpenGL and the Vulkan driver under them
+#   OrbisMesa::Vulkan   the Vulkan driver alone; its entry point is vk_icdGetInstanceProcAddr
+#
+# The archives refer to each other in circles, so EGL, GLESv2 and the other names are the whole group too.
+#
+# SPDX-License-Identifier: MIT
+
+@PACKAGE_INIT@
+
+set(OrbisMesa_VERSION_STRING "@ORBIS_MESA_VERSION_STRING@")
+set(OrbisMesa_MESA_COMMIT "@ORBIS_MESA_COMMIT@")
+
+set_and_check(OrbisMesa_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_FULL_INCLUDEDIR@")
+set_and_check(OrbisMesa_LIBDIR      "@PACKAGE_CMAKE_INSTALL_FULL_LIBDIR@")
+set(OrbisMesa_INCLUDE_DIRS "${OrbisMesa_INCLUDE_DIR}")
+
+set(OrbisMesa_EGL_LIBRARY       "${OrbisMesa_LIBDIR}/libEGL.a")
+set(OrbisMesa_GLESv2_LIBRARY    "${OrbisMesa_LIBDIR}/libGLESv2.a")
+set(OrbisMesa_GLESv1_CM_LIBRARY "${OrbisMesa_LIBDIR}/libGLESv1_CM.a")
+set(OrbisMesa_gallium_LIBRARY   "${OrbisMesa_LIBDIR}/@ORBIS_MESA_GALLIUM_NAME@")
+set(OrbisMesa_RADV_LIBRARY      "${OrbisMesa_LIBDIR}/libvulkan_radeon.a")
+set(OrbisMesa_ZLIB_LIBRARY      "")
+if(NOT "@ORBIS_MESA_ZLIB_NAME@" STREQUAL "")
+  set(OrbisMesa_ZLIB_LIBRARY "${OrbisMesa_LIBDIR}/@ORBIS_MESA_ZLIB_NAME@")
+endif()
+
+# A prefix copied without one of its files fails here and not in the middle of a link.
+foreach(_om_v EGL_LIBRARY GLESv2_LIBRARY GLESv1_CM_LIBRARY gallium_LIBRARY RADV_LIBRARY ZLIB_LIBRARY)
+  set(_om_f "${OrbisMesa_${_om_v}}")
+  if(_om_f AND NOT EXISTS "${_om_f}")
+    set(OrbisMesa_FOUND FALSE)
+    set(OrbisMesa_NOT_FOUND_MESSAGE
+        "the OrbisMesa package at ${CMAKE_CURRENT_LIST_DIR} names ${_om_f}, which does not exist. \
+This prefix is incomplete - it was staged or copied without lib/.")
+    return()
+  endif()
+endforeach()
+unset(_om_f)
+unset(_om_v)
+
+foreach(_om_lib "${OrbisMesa_RADV_LIBRARY}" "${OrbisMesa_EGL_LIBRARY}" "${OrbisMesa_gallium_LIBRARY}")
+  if(_om_lib MATCHES ",")
+    message(FATAL_ERROR
+      "OrbisMesa: the archive path '${_om_lib}' contains a comma, which -Wl, cannot carry. "
+      "Install the portlibs prefix somewhere without one.")
+  endif()
+endforeach()
+# Mesa's dispatch tables refer to their functions weakly, and a weak reference takes nothing out of an archive: without
+# --whole-archive the program links and calls NULL. It is one argument because CMake removes repeated items, and would
+# otherwise separate the pair when a target links both GL and Vulkan.
+set(_om_radv_whole "-Wl,--whole-archive,${OrbisMesa_RADV_LIBRARY},--no-whole-archive")
+
+# libgallium has a copy of a part of the Vulkan runtime, hence --allow-multiple-definition.
+set(_om_group
+  "-Wl,--start-group"
+  "${OrbisMesa_EGL_LIBRARY}"
+  "${OrbisMesa_GLESv2_LIBRARY}"
+  "${OrbisMesa_GLESv1_CM_LIBRARY}"
+  "${OrbisMesa_gallium_LIBRARY}"
+  "${_om_radv_whole}")
+if(OrbisMesa_ZLIB_LIBRARY)
+  list(APPEND _om_group "${OrbisMesa_ZLIB_LIBRARY}")
+endif()
+list(APPEND _om_group
+  "-Wl,--end-group"
+  "-Wl,--allow-multiple-definition"
+  "-lSceGnmDriver"
+  "-lSceVideoOut")
+
+if(NOT TARGET OrbisMesa::GL)
+  add_library(OrbisMesa::GL INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::GL PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${OrbisMesa_INCLUDE_DIR}"
+    INTERFACE_LINK_LIBRARIES      "${_om_group}")
+endif()
+
+set(_om_vk "${_om_radv_whole}")
+if(OrbisMesa_ZLIB_LIBRARY)
+  list(APPEND _om_vk "${OrbisMesa_ZLIB_LIBRARY}")
+endif()
+list(APPEND _om_vk "-Wl,--allow-multiple-definition" "-lSceGnmDriver" "-lSceVideoOut")
+
+if(NOT TARGET OrbisMesa::Vulkan)
+  add_library(OrbisMesa::Vulkan INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::Vulkan PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${OrbisMesa_INCLUDE_DIR}"
+    INTERFACE_LINK_LIBRARIES      "${_om_vk}")
+endif()
+
+foreach(_om_alias EGL GLESv2 GLESv3 GLESv1_CM gallium GLES)
+  if(NOT TARGET OrbisMesa::${_om_alias})
+    add_library(OrbisMesa::${_om_alias} INTERFACE IMPORTED)
+    set_target_properties(OrbisMesa::${_om_alias} PROPERTIES
+      INTERFACE_LINK_LIBRARIES "OrbisMesa::GL")
+  endif()
+endforeach()
+unset(_om_alias)
+if(NOT TARGET OrbisMesa::vulkan_radeon)
+  add_library(OrbisMesa::vulkan_radeon INTERFACE IMPORTED)
+  set_target_properties(OrbisMesa::vulkan_radeon PROPERTIES
+    INTERFACE_LINK_LIBRARIES "OrbisMesa::Vulkan")
+endif()
+
+if(OrbisMesa_ZLIB_LIBRARY AND NOT TARGET OrbisMesa::zlib)
+  add_library(OrbisMesa::zlib STATIC IMPORTED)
+  set_target_properties(OrbisMesa::zlib PROPERTIES
+    IMPORTED_LOCATION "${OrbisMesa_ZLIB_LIBRARY}"
+    IMPORTED_LINK_INTERFACE_LANGUAGES "C")
+endif()
+
+set(OrbisMesa_LIBRARIES OrbisMesa::GL)
+set(OrbisMesa_VULKAN_LIBRARIES OrbisMesa::Vulkan)
+
+set(OrbisMesa_GL_FOUND         TRUE)
+set(OrbisMesa_EGL_FOUND        TRUE)
+set(OrbisMesa_GLES_FOUND       TRUE)
+set(OrbisMesa_GLESv2_FOUND     TRUE)
+set(OrbisMesa_GLESv3_FOUND     TRUE)
+set(OrbisMesa_GLESv1_CM_FOUND  TRUE)
+set(OrbisMesa_gallium_FOUND    TRUE)
+set(OrbisMesa_Vulkan_FOUND     TRUE)
+set(OrbisMesa_vulkan_radeon_FOUND TRUE)
+if(OrbisMesa_ZLIB_LIBRARY)
+  set(OrbisMesa_zlib_FOUND TRUE)
+else()
+  set(OrbisMesa_zlib_FOUND FALSE)
+endif()
+
+unset(_om_group)
+unset(_om_vk)
+
+check_required_components(OrbisMesa)
