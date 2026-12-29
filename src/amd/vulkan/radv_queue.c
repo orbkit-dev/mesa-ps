@@ -306,6 +306,10 @@ radv_fill_shader_rings(struct radv_device *device, uint32_t *desc, struct radeon
    if (tess_rings_bo) {
       radv_set_ring_buffer(pdev, tess_rings_bo, pdev->info.tess_offchip_ring_size, pdev->info.tess_factor_ring_size,
                            false, false, true, 0, 0, &desc[0]);
+      if (pdev->info.tess_factor_ring_va) {
+         desc[0] = pdev->info.tess_factor_ring_va;
+         desc[1] = (desc[1] & C_008F04_BASE_ADDRESS_HI) | S_008F04_BASE_ADDRESS_HI(pdev->info.tess_factor_ring_va >> 32);
+      }
 
       radv_set_ring_buffer(pdev, tess_rings_bo, 0, pdev->info.tess_offchip_ring_size, false, false, true, 0, 0,
                            &desc[4]);

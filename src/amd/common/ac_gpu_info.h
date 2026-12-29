@@ -445,6 +445,7 @@ struct radeon_info {
    uint32_t hs_offchip_param;
    uint32_t hs_offchip_workgroup_dw_size;
    uint32_t tess_factor_ring_size;
+   uint64_t tess_factor_ring_va; /* where the hardware reads the factors if the driver cannot choose, or 0 */
    uint32_t tess_offchip_ring_size;
    uint32_t total_tess_ring_size;
 

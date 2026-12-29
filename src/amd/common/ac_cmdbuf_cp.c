@@ -344,7 +344,8 @@ void
 ac_emit_cp_tess_rings(struct ac_cmdbuf *cs, const struct radeon_info *info,
                       uint64_t attr_ring_va)
 {
-   const uint64_t va = attr_ring_va + info->tess_offchip_ring_size;
+   const uint64_t va =
+      info->tess_factor_ring_va ? info->tess_factor_ring_va : attr_ring_va + info->tess_offchip_ring_size;
    uint32_t tf_ring_size = info->tess_factor_ring_size / 4;
 
    if (info->gfx_level >= GFX11) {
@@ -352,7 +353,8 @@ ac_emit_cp_tess_rings(struct ac_cmdbuf *cs, const struct radeon_info *info,
       tf_ring_size /= info->max_se;
    }
 
-   assert((tf_ring_size & C_030938_SIZE) == 0);
+   /* The field has 17 bits since GFX11 and 16 before, and C_030938_SIZE is for the wider one. */
+   assert(tf_ring_size <= (info->gfx_level >= GFX11 ? 0x1ffff : 0xffff));
 
    ac_cmdbuf_begin(cs);
 
