@@ -32,7 +32,7 @@ if with_dri
   files_libdri += files('drisw.c')
 endif
 
-if with_dri2
+if with_dri or with_dri2
   files_libdri += files('dri2.c')
 endif
 

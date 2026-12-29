@@ -562,6 +562,17 @@ dri2_initialize_android(_EGLDisplay *disp)
 }
 #endif
 
+#ifdef HAVE_ORBIS_PLATFORM
+EGLBoolean
+dri2_initialize_orbis(_EGLDisplay *disp);
+#else
+static inline EGLBoolean
+dri2_initialize_orbis(_EGLDisplay *disp)
+{
+   return _eglError(EGL_NOT_INITIALIZED, "Orbis platform not built");
+}
+#endif
+
 EGLBoolean
 dri2_initialize_surfaceless(_EGLDisplay *disp);
 
