@@ -1113,6 +1113,8 @@ void ac_fill_bug_info(struct radeon_info *info)
 
    info->has_set_predication_bug = info->family == CHIP_LIVERPOOL;
 
+   info->has_draw_indirect_multi_bug = info->family == CHIP_LIVERPOOL;
+
    info->has_streamout_vgt_hang_bug = info->family == CHIP_HAWAII ||
                                       info->family == CHIP_TONGA ||
                                       info->family == CHIP_FIJI;
@@ -2095,6 +2097,7 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    fprintf(f, "    needs_tess_rings_always = %i\n", info->needs_tess_rings_always);
    fprintf(f, "    has_gs_ring_size_bug = %i\n", info->has_gs_ring_size_bug);
    fprintf(f, "    has_set_predication_bug = %i\n", info->has_set_predication_bug);
+   fprintf(f, "    has_draw_indirect_multi_bug = %i\n", info->has_draw_indirect_multi_bug);
 
    if (info->gfx_level < GFX12) {
       fprintf(f, "Display features:\n");

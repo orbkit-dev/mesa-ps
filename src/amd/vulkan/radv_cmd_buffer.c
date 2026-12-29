@@ -11843,6 +11843,81 @@ radv_cs_emit_draw_indexed_packet(struct radv_cmd_buffer *cmd_buffer, uint64_t in
 }
 
 /* MUST inline this function to avoid massive perf loss in drawoverhead */
+/**
+ * What DRAW_(INDEX_)INDIRECT_MULTI does, for chips where that packet does not work: one plain indirect draw for each,
+ * skipped with COND_EXEC when its index is not below the number in the count buffer.
+ */
+static void
+radv_emit_indirect_draw_loop(struct radv_cmd_buffer *cmd_buffer, bool indexed, uint32_t draw_count, uint64_t count_va,
+                             uint32_t stride, uint32_t vertex_offset_reg, uint32_t start_instance_reg,
+                             unsigned di_src_sel)
+{
+   const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
+   const struct radv_physical_device *pdev = radv_device_physical(device);
+   const bool predicating = cmd_buffer->state.cond_render.enabled;
+   const bool draw_id_enable = cmd_buffer->state.uses_drawid;
+   struct radv_cmd_stream *cs = cmd_buffer->cs;
+   uint64_t draw_enable_va = 0;
+
+   if (count_va) {
+      const uint32_t zero = 0;
+      uint32_t offset;
+
+      if (!radv_cmd_buffer_upload_data(cmd_buffer, 4, &zero, &offset)) {
+         vk_command_buffer_set_error(&cmd_buffer->vk, VK_ERROR_OUT_OF_HOST_MEMORY);
+         return;
+      }
+
+      draw_enable_va = radv_buffer_get_va(cmd_buffer->upload.upload_bo) + offset;
+   }
+
+   for (uint32_t i = 0; i < draw_count; i++) {
+      ASSERTED unsigned cdw_max = radeon_check_space(device->ws, cs->b, 80);
+      uint32_t *predication = radv_begin_gfx_predication(cmd_buffer);
+
+      if (count_va) {
+         /* draw_enable = count > i. COND_WRITE only writes when the condition is true. */
+         radv_emit_copy_data_imm(pdev, cs, 0, draw_enable_va);
+
+         radeon_begin(cs);
+         radeon_emit(PKT3(PKT3_COND_WRITE, 7, 0));
+         radeon_emit(6 /* greater than the reference */ | (1 << 4) /* poll memory */ | (1 << 8) /* write memory */ |
+                     (1 << 20) /* write confirm */);
+         radeon_emit(count_va);
+         radeon_emit(count_va >> 32);
+         radeon_emit(i);          /* reference */
+         radeon_emit(0xffffffff); /* mask */
+         radeon_emit(draw_enable_va);
+         radeon_emit(draw_enable_va >> 32);
+         radeon_emit(1); /* data */
+         radeon_end();
+
+         /* ME writes the value and PFP reads it. r600 found that one of these is not always enough, and uses 9. */
+         for (unsigned j = 0; j < 9; j++)
+            ac_emit_cp_pfp_sync_me(cs->b, false);
+
+         ac_emit_cp_cond_exec(cs->b, pdev->info.gfx_level, draw_enable_va, draw_id_enable ? 8 : 5);
+      }
+
+      radeon_begin(cs);
+      if (draw_id_enable) {
+         radeon_set_sh_reg_seq(cmd_buffer->state.vtx_base_sgpr + 4, 1);
+         radeon_emit(i);
+      }
+      radeon_emit(PKT3(indexed ? PKT3_DRAW_INDEX_INDIRECT : PKT3_DRAW_INDIRECT, 3, predicating));
+      radeon_emit(i * stride);
+      radeon_emit(vertex_offset_reg);
+      radeon_emit(start_instance_reg);
+      radeon_emit(di_src_sel);
+      radeon_end();
+
+      radv_cs_end_compute_predication(cs, predication);
+      assert(cs->b->cdw <= cdw_max);
+   }
+
+   cmd_buffer->state.uses_draw_indirect = true;
+}
+
 ALWAYS_INLINE static void
 radv_cs_emit_indirect_draw_packet(struct radv_cmd_buffer *cmd_buffer, bool indexed, uint32_t draw_count,
                                   uint64_t count_va, uint32_t stride, bool use_multi)
@@ -11864,6 +11939,12 @@ radv_cs_emit_indirect_draw_packet(struct radv_cmd_buffer *cmd_buffer, bool index
       start_instance_reg = ((base_reg + (draw_id_enable ? 8 : 4)) - SI_SH_REG_OFFSET) >> 2;
    if (draw_id_enable)
       draw_id_reg = ((base_reg + 4) - SI_SH_REG_OFFSET) >> 2;
+
+   if (use_multi && radv_device_physical(device)->info.has_draw_indirect_multi_bug) {
+      radv_emit_indirect_draw_loop(cmd_buffer, indexed, draw_count, count_va, stride, vertex_offset_reg,
+                                   start_instance_reg, di_src_sel);
+      return;
+   }
 
    uint32_t *predication = radv_begin_gfx_predication(cmd_buffer);
 
