@@ -2,20 +2,19 @@
  * Copyright 2026 Mikołaj Mikołajczyk
  * SPDX-License-Identifier: MIT
  *
- * The PlayStation 5. Nothing works yet: there is no GPU memory, so the driver reports that it found no device. The file
- * shows that the platform interface is all a console has to provide.
+ * The PlayStation 5's system calls. Commands go through AGC, Sony's graphics library.
  */
 
 #include "radv_console_platform.h"
 
 #include "util/log.h"
 
-bool
-radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)
-{
-   mesa_loge("radv/console: the PlayStation 5 is not supported yet");
-   return false;
-}
+#include <prospero/libSceAgc.h>
+#include <prospero/libSceAgcDriver.h>
+#include <prospero/libkernel.h>
+
+/* Any version from 0 to 10 has the same defaults, and RADV sets all state itself. */
+#define AGC_VERSION 8
 
 void
 radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
@@ -23,37 +22,53 @@ radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_consol
    radv_console_describe_prospero(va_start, va_end, gpu);
 }
 
-/* The rest is not reached without an arena. */
-
 bool
-radv_console_grant(uint64_t va, uint64_t size)
+radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)
 {
-   return false;
-}
+   uint64_t tess_factor_va;
+   uint32_t tess_factor_size;
 
-void
-radv_console_revoke(uint64_t va, uint64_t size)
-{
-}
+   /* The driver puts a default state in front of the first submission. This call prepares it, and without it the GPU
+    * hangs there. */
+   int32_t err = sceAgcInit(AGC_VERSION);
+   if (err) {
+      mesa_loge("radv/console: sceAgcInit: 0x%08x", (unsigned)err);
+      return false;
+   }
 
-bool
-radv_console_use_uncached(uint64_t va, uint64_t size, uint64_t *phys)
-{
-   return false;
-}
+   if (!radv_console_direct_memory_create(private_size, arena))
+      return false;
 
-void
-radv_console_put_back(uint64_t va, uint64_t size, uint64_t phys)
-{
+   err = sceAgcDriverGetTFRing(&tess_factor_va, &tess_factor_size);
+   if (err) {
+      mesa_logw("radv/console: sceAgcDriverGetTFRing: 0x%08x", (unsigned)err);
+   } else {
+      arena->tess_factor_va = tess_factor_va;
+      arena->tess_factor_size = tess_factor_size;
+   }
+   return true;
 }
 
 bool
 radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
 {
-   return false;
+   const struct {
+      uint64_t va;
+      uint32_t dwords;
+      uint32_t unknown[5];
+   } stream = {.va = (uintptr_t)dwords, .dwords = count};
+
+   /* What the CPU wrote to memory outside its caches must have arrived. */
+   __builtin_ia32_sfence();
+
+   const int32_t err = sceAgcDriverSubmitDcb(&stream);
+   if (err)
+      mesa_loge("radv/console: submission %u was refused: 0x%08x", value, (unsigned)err);
+   return !err;
 }
 
 void
 radv_console_pause(void)
 {
+   sceKernelUsleep(50);
 }
