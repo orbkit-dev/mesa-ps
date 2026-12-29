@@ -125,11 +125,11 @@ if [[ "${DO_BUILD}" == yes ]]; then
   echo "== configure"
   SETUP=()
   [[ -f "${BUILD}/build.ninja" ]] && SETUP=(--reconfigure)
-  # platforms=orbis selects our winsys arm; it says nothing about the toolchain.
+  # platforms=console selects our winsys arm; it says nothing about the toolchain.
   # b_lundef=false: zink calls RADV's vk_icdGetInstanceProcAddr directly, because a console title links both.
   # Here they are two shared objects, so the symbol stays open; the check after the build allows only that one.
   meson setup "${BUILD}" "${TREE}" "${SETUP[@]}" \
-    -Dplatforms=orbis -Dvulkan-drivers=amd -Dgallium-drivers=zink \
+    -Dplatforms=console -Dvulkan-drivers=amd -Dgallium-drivers=zink \
     -Dopengl=true -Dgles1=enabled -Dgles2=enabled -Degl=enabled \
     -Dglx=disabled -Dgbm=disabled -Dglvnd=disabled -Dvideo-codecs= -Dllvm=disabled \
     -Dxmlconfig=disabled -Dzlib=disabled -Dshader-cache=disabled \

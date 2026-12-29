@@ -225,7 +225,7 @@ disk_cache_create(const char *gpu_name, const char *driver_id,
    uint64_t max_size = 0;
    const char *max_size_str;
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
    /* The console has no fstatat() and no unlinkat(), which the multi-file cache needs to evict entries. */
    const bool database_default = true;
 #else

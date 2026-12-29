@@ -1,12 +1,12 @@
 # Mesa on the PlayStation 4
 
-RADV, zink, EGL and OpenGL ES for the PlayStation 4, selected with `-Dplatforms=orbis`.
+RADV, zink, EGL and OpenGL ES for the PlayStation 4, selected with `-Dplatforms=console`.
 
 | what | where |
 |---|---|
 | the winsys: memory, the ring, submission | `src/amd/vulkan/winsys/console` |
 | the swapchain | `src/vulkan/wsi/wsi_console*` |
-| the EGL platform | `src/egl/drivers/dri2/platform_orbis.c` |
+| the EGL platform | `src/egl/drivers/dri2/platform_console.c` |
 | what the GPU does differently | the fields that `ac_gpu_info.c` sets for `CHIP_LIVERPOOL` |
 
 Files ending in `_orbis` call the console's system libraries. Their `_host` twins do nothing, and let the whole driver

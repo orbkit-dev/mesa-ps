@@ -279,7 +279,7 @@ bool radv_use_bvh8(const struct radv_physical_device *pdev);
 
 bool radv_is_dcc_disabled(const struct radv_physical_device *pdev);
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
 /* A console has one GPU and no device nodes to look for it. */
 VkResult enumerate_console_physical_device(struct vk_instance *vk_instance);
 #endif

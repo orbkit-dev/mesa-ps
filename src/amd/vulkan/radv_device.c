@@ -36,7 +36,7 @@
 #include "vk_util.h"
 #if MESA_SYSTEM_HAS_KMS_DRM
 #include "winsys/amdgpu/radv_amdgpu_winsys_public.h"
-#elif defined(HAVE_ORBIS_PLATFORM)
+#elif defined(HAVE_CONSOLE_PLATFORM)
 #include "winsys/console/radv_console_winsys.h"
 #endif
 #include "util/mesa-blake3.h"
@@ -1344,7 +1344,7 @@ radv_device_init_compiler_info(struct radv_device *device)
 static VkResult
 radv_create_winsys(struct radv_device *device)
 {
-#if defined(HAVE_ORBIS_PLATFORM)
+#if defined(HAVE_CONSOLE_PLATFORM)
    return radv_console_winsys_create(&radv_device_physical(device)->info, &device->ws);
 #elif !MESA_SYSTEM_HAS_KMS_DRM
    return VK_ERROR_INCOMPATIBLE_DRIVER;

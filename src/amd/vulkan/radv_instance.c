@@ -321,7 +321,7 @@ radv_CreateInstance(const VkInstanceCreateInfo *pCreateInfo, const VkAllocationC
          fprintf(stderr, "radv: Failed to open log file: %s.\n", filename);
    }
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
    instance->vk.physical_devices.enumerate = enumerate_console_physical_device;
 #else
    instance->vk.physical_devices.try_create_for_drm = create_drm_physical_device;

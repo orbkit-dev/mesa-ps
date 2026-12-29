@@ -275,7 +275,7 @@ wsi_device_init(struct wsi_device *wsi,
       goto fail;
 #endif
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
    wsi_console_init_wsi(wsi);
 #endif
 

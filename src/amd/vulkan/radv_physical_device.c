@@ -40,7 +40,7 @@
 #include "drm-uapi/amdgpu_drm.h"
 #include "util/os_drm.h"
 #include "winsys/amdgpu/radv_amdgpu_winsys_public.h"
-#elif defined(HAVE_ORBIS_PLATFORM)
+#elif defined(HAVE_CONSOLE_PLATFORM)
 #include "winsys/console/radv_console_winsys.h"
 #endif
 #include "git_sha1.h"
@@ -2602,7 +2602,7 @@ static VkResult
 radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm_device,
                                 struct radv_physical_device **pdev_out)
 {
-#if !MESA_SYSTEM_HAS_KMS_DRM && !defined(HAVE_ORBIS_PLATFORM)
+#if !MESA_SYSTEM_HAS_KMS_DRM && !defined(HAVE_CONSOLE_PLATFORM)
    assert(drm_device == NULL);
    return VK_ERROR_INCOMPATIBLE_DRIVER;
 #else
@@ -2971,7 +2971,7 @@ fail_fd:
 #endif
 }
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
 VkResult
 enumerate_console_physical_device(struct vk_instance *vk_instance)
 {
@@ -3235,7 +3235,7 @@ radv_GetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDevice physicalDevice, ui
    }
 }
 
-#if defined(HAVE_ORBIS_PLATFORM)
+#if defined(HAVE_CONSOLE_PLATFORM)
 static void
 radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
 {

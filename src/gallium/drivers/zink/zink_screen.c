@@ -3513,7 +3513,7 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
 
    u_trace_state_init();
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
    /* The driver is linked into the program. It names vkGetDeviceProcAddr only once there is an instance. */
    PFN_vkVoidFunction vk_icdGetInstanceProcAddr(VkInstance instance, const char *name);
    screen->vk_GetInstanceProcAddr = vk_icdGetInstanceProcAddr;
@@ -3561,7 +3561,7 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
    screen->instance_info = &instance_info;
    simple_mtx_unlock(&instance_lock);
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
    screen->vk_GetDeviceProcAddr =
       (PFN_vkGetDeviceProcAddr)screen->vk_GetInstanceProcAddr(screen->instance, "vkGetDeviceProcAddr");
 #endif

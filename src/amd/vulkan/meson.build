@@ -219,7 +219,7 @@ libradv_files = files(
   'radv_winsys_info.h',
 )
 
-if with_platform_orbis
+if with_platform_console
   # What describes the console's GPU also builds on a computer. What calls the console's system does not.
   radv_console_memory_files = files(
     'winsys/console/radv_console_memory.c',
@@ -362,7 +362,7 @@ endif
 
 icd_file_name = libname_prefix + 'vulkan_radeon.' + libname_suffix
 
-if with_tests and with_platform_orbis and cc.get_define('__PS4__') == ''
+if with_tests and with_platform_console and cc.get_define('__PS4__') == ''
   foreach name, sources : {'memory' : radv_console_memory_files, 'submit' : radv_console_submit_files}
     test(
       'radv_console_' + name + '_test',

@@ -14,13 +14,13 @@
 #include "kopper_interface.h"
 
 /* The swapchain opens the display after the window surface exists, so the size cannot be asked for here. */
-#define ORBIS_DISPLAY_WIDTH  1920
-#define ORBIS_DISPLAY_HEIGHT 1080
+#define CONSOLE_DISPLAY_WIDTH  1920
+#define CONSOLE_DISPLAY_HEIGHT 1080
 
 static_assert(sizeof(struct kopper_vk_surface_create_storage) >= sizeof(VkHeadlessSurfaceCreateInfoEXT), "");
 
 static void
-orbis_set_surface_create_info(void *draw, struct kopper_loader_info *info)
+console_set_surface_create_info(void *draw, struct kopper_loader_info *info)
 {
    struct dri2_egl_surface *dri2_surf = draw;
 
@@ -34,7 +34,7 @@ orbis_set_surface_create_info(void *draw, struct kopper_loader_info *info)
 }
 
 static void
-orbis_get_drawable_info(struct dri_drawable *draw, int *w, int *h, void *loader_private)
+console_get_drawable_info(struct dri_drawable *draw, int *w, int *h, void *loader_private)
 {
    struct dri2_egl_surface *dri2_surf = loader_private;
 
@@ -43,24 +43,24 @@ orbis_get_drawable_info(struct dri_drawable *draw, int *w, int *h, void *loader_
 }
 
 static unsigned
-orbis_get_capability(void *loader_private, enum dri_loader_cap cap)
+console_get_capability(void *loader_private, enum dri_loader_cap cap)
 {
    return cap == DRI_LOADER_CAP_RGBA_ORDERING;
 }
 
-static const __DRIkopperLoaderExtension orbis_kopper_loader_extension = {
-   .SetSurfaceCreateInfo = orbis_set_surface_create_info,
-   .GetDrawableInfo = orbis_get_drawable_info,
-   .getCapability = orbis_get_capability,
+static const __DRIkopperLoaderExtension console_kopper_loader_extension = {
+   .SetSurfaceCreateInfo = console_set_surface_create_info,
+   .GetDrawableInfo = console_get_drawable_info,
+   .getCapability = console_get_capability,
 };
 
-static const struct dri_loader_funcs orbis_loader_funcs = {
+static const struct dri_loader_funcs console_loader_funcs = {
    .image_lookup = &image_lookup_extension,
-   .kopper = &orbis_kopper_loader_extension,
+   .kopper = &console_kopper_loader_extension,
 };
 
 static _EGLSurface *
-orbis_create_surface(_EGLDisplay *disp, EGLint type, _EGLConfig *conf, void *native_window, const EGLint *attrib_list)
+console_create_surface(_EGLDisplay *disp, EGLint type, _EGLConfig *conf, void *native_window, const EGLint *attrib_list)
 {
    struct dri2_egl_display *dri2_dpy = dri2_egl_display(disp);
    struct dri2_egl_surface *dri2_surf = calloc(1, sizeof(*dri2_surf));
@@ -74,8 +74,8 @@ orbis_create_surface(_EGLDisplay *disp, EGLint type, _EGLConfig *conf, void *nat
       goto fail;
 
    if (type == EGL_WINDOW_BIT) {
-      dri2_surf->base.Width = ORBIS_DISPLAY_WIDTH;
-      dri2_surf->base.Height = ORBIS_DISPLAY_HEIGHT;
+      dri2_surf->base.Width = CONSOLE_DISPLAY_WIDTH;
+      dri2_surf->base.Height = CONSOLE_DISPLAY_HEIGHT;
    }
 
    const struct dri_config *config = dri2_get_dri_config(dri2_egl_config(conf), type, dri2_surf->base.GLColorspace);
@@ -96,19 +96,19 @@ fail:
 
 /* There is nothing a native window could name. EGL itself refuses a NULL one, so programs pass any other value. */
 static _EGLSurface *
-orbis_create_window_surface(_EGLDisplay *disp, _EGLConfig *conf, void *native_window, const EGLint *attrib_list)
+console_create_window_surface(_EGLDisplay *disp, _EGLConfig *conf, void *native_window, const EGLint *attrib_list)
 {
-   return orbis_create_surface(disp, EGL_WINDOW_BIT, conf, native_window, attrib_list);
+   return console_create_surface(disp, EGL_WINDOW_BIT, conf, native_window, attrib_list);
 }
 
 static _EGLSurface *
-orbis_create_pbuffer_surface(_EGLDisplay *disp, _EGLConfig *conf, const EGLint *attrib_list)
+console_create_pbuffer_surface(_EGLDisplay *disp, _EGLConfig *conf, const EGLint *attrib_list)
 {
-   return orbis_create_surface(disp, EGL_PBUFFER_BIT, conf, NULL, attrib_list);
+   return console_create_surface(disp, EGL_PBUFFER_BIT, conf, NULL, attrib_list);
 }
 
 static EGLBoolean
-orbis_destroy_surface(_EGLDisplay *disp, _EGLSurface *surf)
+console_destroy_surface(_EGLDisplay *disp, _EGLSurface *surf)
 {
    struct dri2_egl_surface *dri2_surf = dri2_egl_surface(surf);
 
@@ -120,7 +120,7 @@ orbis_destroy_surface(_EGLDisplay *disp, _EGLSurface *surf)
 }
 
 static EGLBoolean
-orbis_swap_buffers(_EGLDisplay *disp, _EGLSurface *surf, const EGLint *rects, EGLint n_rects)
+console_swap_buffers(_EGLDisplay *disp, _EGLSurface *surf, const EGLint *rects, EGLint n_rects)
 {
    kopperSwapBuffers(dri2_egl_surface(surf)->dri_drawable, __DRI2_FLUSH_CONTEXT | __DRI2_FLUSH_INVALIDATE_ANCILLARY,
                      n_rects, rects);
@@ -129,22 +129,22 @@ orbis_swap_buffers(_EGLDisplay *disp, _EGLSurface *surf, const EGLint *rects, EG
 }
 
 static EGLint
-orbis_query_buffer_age(_EGLDisplay *disp, _EGLSurface *surf)
+console_query_buffer_age(_EGLDisplay *disp, _EGLSurface *surf)
 {
    return kopperQueryBufferAge(dri2_egl_surface(surf)->dri_drawable);
 }
 
-static const struct dri2_egl_display_vtbl orbis_display_vtbl = {
-   .create_window_surface = orbis_create_window_surface,
-   .create_pbuffer_surface = orbis_create_pbuffer_surface,
-   .destroy_surface = orbis_destroy_surface,
+static const struct dri2_egl_display_vtbl console_display_vtbl = {
+   .create_window_surface = console_create_window_surface,
+   .create_pbuffer_surface = console_create_pbuffer_surface,
+   .destroy_surface = console_destroy_surface,
    .create_image = dri2_create_image_khr,
-   .swap_buffers = orbis_swap_buffers,
-   .query_buffer_age = orbis_query_buffer_age,
+   .swap_buffers = console_swap_buffers,
+   .query_buffer_age = console_query_buffer_age,
 };
 
 EGLBoolean
-dri2_initialize_orbis(_EGLDisplay *disp)
+dri2_initialize_console(_EGLDisplay *disp)
 {
    struct dri2_egl_display *dri2_dpy = dri2_egl_display(disp);
 
@@ -156,7 +156,7 @@ dri2_initialize_orbis(_EGLDisplay *disp)
    if (!dri2_dpy->kopper)
       return _eglError(EGL_NOT_INITIALIZED, "this platform needs kopper");
 
-   dri2_dpy->loader_funcs = &orbis_loader_funcs;
+   dri2_dpy->loader_funcs = &console_loader_funcs;
 
    if (!dri2_create_screen(disp))
       return _eglError(EGL_NOT_INITIALIZED, "failed to create screen");
@@ -175,7 +175,7 @@ dri2_initialize_orbis(_EGLDisplay *disp)
          dri2_add_config(disp, dri2_dpy->driver_configs[i], EGL_WINDOW_BIT | EGL_PBUFFER_BIT, NULL);
    }
 
-   dri2_dpy->vtbl = &orbis_display_vtbl;
+   dri2_dpy->vtbl = &console_display_vtbl;
 
    return EGL_TRUE;
 }

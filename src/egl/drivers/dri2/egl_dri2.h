@@ -562,14 +562,14 @@ dri2_initialize_android(_EGLDisplay *disp)
 }
 #endif
 
-#ifdef HAVE_ORBIS_PLATFORM
+#ifdef HAVE_CONSOLE_PLATFORM
 EGLBoolean
-dri2_initialize_orbis(_EGLDisplay *disp);
+dri2_initialize_console(_EGLDisplay *disp);
 #else
 static inline EGLBoolean
-dri2_initialize_orbis(_EGLDisplay *disp)
+dri2_initialize_console(_EGLDisplay *disp)
 {
-   return _eglError(EGL_NOT_INITIALIZED, "Orbis platform not built");
+   return _eglError(EGL_NOT_INITIALIZED, "Console platform not built");
 }
 #endif
 

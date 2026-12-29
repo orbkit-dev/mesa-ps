@@ -160,7 +160,7 @@ with_any_opengl = with_opengl or with_gles1 or with_gles2
 system_has_kms_drm = ['openbsd', 'netbsd', 'freebsd', 'gnu/kfreebsd', 'dragonfly', 'linux', 'sunos', 'android', 'managarm'].contains(host_machine.system())
 
 # The PlayStation 4 runs a FreeBSD kernel and has no DRM.
-if get_option('platforms').contains('orbis')
+if get_option('platforms').contains('console')
   system_has_kms_drm = false
 endif
 
@@ -374,7 +374,7 @@ if with_virtio_vk
 endif
 
 with_dri = false
-if with_gallium and (system_has_kms_drm or (with_gallium_zink and (freedreno_kmds.contains('kgsl') or host_machine.system() == 'darwin' or get_option('platforms').contains('orbis'))))
+if with_gallium and (system_has_kms_drm or (with_gallium_zink and (freedreno_kmds.contains('kgsl') or host_machine.system() == 'darwin' or get_option('platforms').contains('console'))))
   _glx = get_option('glx')
   _egl = get_option('egl')
   if _glx == 'dri' or _egl.enabled() or (_glx == 'disabled' and _egl.allowed())
@@ -505,10 +505,10 @@ with_platform_wayland = _platforms.contains('wayland')
 with_platform_haiku = _platforms.contains('haiku')
 with_platform_windows = _platforms.contains('windows')
 with_platform_macos = _platforms.contains('macos')
-with_platform_orbis = _platforms.contains('orbis')
+with_platform_console = _platforms.contains('console')
 
 # A console program is one file, and the drivers are linked into it as archives.
-with_static_drivers = with_platform_orbis and get_option('default_library') == 'static'
+with_static_drivers = with_platform_console and get_option('default_library') == 'static'
 
 with_gfxstream_emulated_android = with_gfxstream_vk and with_platform_android and host_machine.system() == 'linux'
 if with_gfxstream_emulated_android
@@ -592,7 +592,7 @@ if with_egl
   endif
 
   # All the other platforms can be detected and cannot reach the native platform code
-  _undetectable_platforms = ['x11', 'haiku', 'android', 'orbis', 'surfaceless']
+  _undetectable_platforms = ['x11', 'haiku', 'android', 'console', 'surfaceless']
 
   # Don't enforce the native platform if none of the undetectable platforms are enabled
   _undetectable_platforms_enabled = []

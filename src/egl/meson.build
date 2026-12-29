@@ -123,8 +123,8 @@ if with_dri
     deps_for_egl += [dep_android, idep_u_gralloc]
     files_egl += files('drivers/dri2/platform_android.c')
   endif
-  if with_platform_orbis
-    files_egl += files('drivers/dri2/platform_orbis.c')
+  if with_platform_console
+    files_egl += files('drivers/dri2/platform_console.c')
   endif
 elif with_platform_haiku
   c_args_for_egl += [
