@@ -40,12 +40,10 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
       return false;
 
    err = sceAgcDriverGetTFRing(&tess_factor_va, &tess_factor_size);
-   if (err) {
+   if (err)
       mesa_logw("radv/console: sceAgcDriverGetTFRing: 0x%08x", (unsigned)err);
-   } else {
-      arena->tess_factor_va = tess_factor_va;
-      arena->tess_factor_size = tess_factor_size;
-   }
+   else
+      radv_console_map_tess_factors(tess_factor_va, tess_factor_size, arena); /* The system gives an address only. */
    return true;
 }
 

@@ -48,7 +48,7 @@ struct radv_console_arena {
    uint64_t private_size;
 
    /* Where the tessellation factors must be, or 0 when the driver may choose. The PS4 reads them from this address,
-    * whatever the register says. */
+    * whatever the register says, and the PS5's system names the same one. */
    uint64_t tess_factor_va;
    uint64_t tess_factor_size;
 };
@@ -57,6 +57,8 @@ bool radv_console_arena_create(uint64_t private_size, struct radv_console_arena 
 
 /* The part of it that both consoles share, in radv_console_direct_memory.c. That file also has the four functions below. */
 bool radv_console_direct_memory_create(uint64_t private_size, struct radv_console_arena *arena);
+/* Puts memory at the address where the system wants the tessellation factors, and notes it in the arena. */
+void radv_console_map_tess_factors(uint64_t va, uint64_t size, struct radv_console_arena *arena);
 
 /* Give the CPU and the GPU access to a range, or take it away. Both cover whole pages. A range without access keeps its
  * address, so nothing else in the process can move in. */

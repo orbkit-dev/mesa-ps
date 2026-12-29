@@ -11,46 +11,17 @@
 #include "util/os_time.h"
 #include "util/u_atomic.h"
 
-#include <string.h>
-
 #include <orbis/GnmDriver.h>
 #include <orbis/libkernel.h>
 
 /* Sony's address for the tessellation factors. The GPU reads them here even after VGT_TF_MEMORY_BASE is written. */
-#define TESS_FACTOR_VA        0xff0000000ull
-#define TESS_FACTOR_SIZE      (2 * 1024 * 1024)
-#define TESS_FACTOR_ALIGNMENT (2 * 1024 * 1024)
-
-#define PROT_CPU_GPU_RW 0x33
+#define TESS_FACTOR_VA   0xff0000000ull
+#define TESS_FACTOR_SIZE (2 * 1024 * 1024)
 
 void
 radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_console_gpu *gpu)
 {
    radv_console_describe_orbis(va_start, va_end, gpu);
-}
-
-static void
-map_tess_factors(struct radv_console_arena *arena)
-{
-   void *at = (void *)(uintptr_t)TESS_FACTOR_VA;
-   off_t phys = 0;
-
-   int32_t err = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), TESS_FACTOR_SIZE, TESS_FACTOR_ALIGNMENT,
-                                               ORBIS_KERNEL_WB_ONION, &phys);
-   if (!err) {
-      err = sceKernelMapDirectMemory(&at, TESS_FACTOR_SIZE, PROT_CPU_GPU_RW, 0, phys, TESS_FACTOR_ALIGNMENT);
-      if (err)
-         sceKernelReleaseDirectMemory(phys, TESS_FACTOR_SIZE);
-   }
-   if (err || (uintptr_t)at != TESS_FACTOR_VA) {
-      mesa_loge("radv/console: no memory at the tessellation factor address (0x%08x, got %p), so tessellation will fault",
-                (unsigned)err, at);
-      return;
-   }
-
-   memset(at, 0, TESS_FACTOR_SIZE);
-   arena->tess_factor_va = TESS_FACTOR_VA;
-   arena->tess_factor_size = TESS_FACTOR_SIZE;
 }
 
 bool
@@ -59,7 +30,7 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
    if (!radv_console_direct_memory_create(private_size, arena))
       return false;
 
-   map_tess_factors(arena);
+   radv_console_map_tess_factors(TESS_FACTOR_VA, TESS_FACTOR_SIZE, arena);
    return true;
 }
 

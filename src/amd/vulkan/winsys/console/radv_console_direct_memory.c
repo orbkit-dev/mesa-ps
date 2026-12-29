@@ -9,8 +9,10 @@
 
 #include "util/log.h"
 #include "util/macros.h"
+#include "util/u_math.h"
 
 #include <inttypes.h>
+#include <string.h>
 #include <unistd.h>
 
 #ifdef __PROSPERO__
@@ -98,6 +100,30 @@ radv_console_direct_memory_create(uint64_t private_size, struct radv_console_are
 
    mesa_logi("radv/console: %" PRIu64 " MiB of GPU memory at 0x%" PRIx64, size / (1024 * 1024), arena->va_start);
    return true;
+}
+
+void
+radv_console_map_tess_factors(uint64_t va, uint64_t size, struct radv_console_arena *arena)
+{
+   const uint64_t map_size = align64(size, ARENA_ALIGNMENT);
+   void *at = (void *)(uintptr_t)va;
+   off_t phys = 0;
+
+   int32_t err = allocate(map_size, ARENA_ALIGNMENT, CACHED, &phys);
+   if (!err) {
+      err = sceKernelMapDirectMemory(&at, map_size, PROT_CPU_GPU_RW, 0, phys, ARENA_ALIGNMENT);
+      if (err)
+         sceKernelReleaseDirectMemory(phys, map_size);
+   }
+   if (err || (uintptr_t)at != va) {
+      mesa_loge("radv/console: no memory at the tessellation factor address (0x%08x, got %p), so tessellation will fault",
+                (unsigned)err, at);
+      return;
+   }
+
+   memset(at, 0, map_size);
+   arena->tess_factor_va = va;
+   arena->tess_factor_size = size;
 }
 
 bool
