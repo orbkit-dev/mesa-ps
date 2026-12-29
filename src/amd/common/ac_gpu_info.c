@@ -643,6 +643,7 @@ ac_fill_memory_info(struct radeon_info *info, const struct drm_amdgpu_info_devic
       case CHIP_HAINAN:
       case CHIP_BONAIRE:
       case CHIP_KAVERI:
+      case CHIP_LIVERPOOL:
       case CHIP_ICELAND:
       case CHIP_CARRIZO:
       case CHIP_FIJI:
@@ -777,6 +778,15 @@ ac_identify_chip(struct radeon_info *info, const struct drm_amdgpu_info_device *
             info->family = CHIP_GFX1210;
          }
          break;
+   }
+
+   /* Liverpool has no revision of its own in addrlib, which lays out its surfaces like Bonaire's. */
+   switch (device_info->device_id) {
+   case 0x9920:
+   case 0x9922:
+   case 0x9923:
+      info->family = CHIP_LIVERPOOL;
+      break;
    }
 
    if (info->family == CHIP_UNKNOWN) {
@@ -1448,6 +1458,10 @@ void ac_fill_tess_info(struct radeon_info *info)
                                          info->max_sa_per_se, max_workgroups_per_se);
    unsigned num_workgroups = num_workgroups_per_se * info->max_se;
 
+   /* Liverpool writes to 256 offchip buffers whatever its CU count suggests. */
+   if (info->family == CHIP_LIVERPOOL)
+      num_workgroups = 256;
+
    if (info->gfx_level >= GFX11) {
       /* OFFCHIP_BUFFERING is per SE. */
       info->hs_offchip_param = S_03093C_OFFCHIP_BUFFERING_GFX103(num_workgroups_per_se - 1) |
@@ -1472,6 +1486,11 @@ void ac_fill_tess_info(struct radeon_info *info)
    info->tess_offchip_ring_size = num_workgroups * max_hs_out_vram_dwords_per_wg * 4;
    info->tess_factor_ring_size = typical_tess_factor_size_per_wg * num_tess_factor_wg_per_cu *
                                  info->max_good_cu_per_sa * info->max_sa_per_se * info->max_se;
+
+   /* One factor workgroup per offchip buffer. 256 do not fit the 16 bits of VGT_TF_RING_SIZE. */
+   if (info->family == CHIP_LIVERPOOL)
+      info->tess_factor_ring_size = typical_tess_factor_size_per_wg * 255;
+
    info->total_tess_ring_size = info->tess_offchip_ring_size + info->tess_factor_ring_size;
 }
 
@@ -2317,6 +2336,7 @@ int ac_get_gs_table_depth(enum amd_gfx_level gfx_level, enum radeon_family famil
    case CHIP_PITCAIRN:
    case CHIP_VERDE:
    case CHIP_BONAIRE:
+   case CHIP_LIVERPOOL:
    case CHIP_HAWAII:
    case CHIP_TONGA:
    case CHIP_FIJI:
@@ -2365,6 +2385,11 @@ void ac_get_raster_config(const struct radeon_info *info, uint32_t *raster_confi
    case CHIP_POLARIS11:
    case CHIP_POLARIS12:
       raster_config = 0x16000012;
+      raster_config_1 = 0x00000000;
+      break;
+   /* 2 SEs / 8 RBs, as the PlayStation 4's own driver leaves it */
+   case CHIP_LIVERPOOL:
+      raster_config = 0x2a00161a;
       raster_config_1 = 0x00000000;
       break;
    /* 2 SEs / 8 RBs */

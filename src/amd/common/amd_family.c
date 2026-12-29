@@ -20,6 +20,7 @@ const char *ac_get_family_name(enum radeon_family family)
    CASE(BONAIRE);
    CASE(KABINI);
    CASE(KAVERI);
+   CASE(LIVERPOOL);
    CASE(HAWAII);
    CASE(TONGA);
    CASE(ICELAND);
@@ -111,6 +112,7 @@ const char *ac_get_llvm_processor_name(enum radeon_family family)
    case CHIP_HAINAN:
       return "hainan";
    case CHIP_BONAIRE:
+   case CHIP_LIVERPOOL: /* LLVM has no name for it */
       return "bonaire";
    case CHIP_KABINI:
       return "kabini";

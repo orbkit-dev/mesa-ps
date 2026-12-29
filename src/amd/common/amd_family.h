@@ -85,6 +85,7 @@ enum radeon_family
    /* GFX7 (Sea Islands) */
    CHIP_BONAIRE,
    CHIP_KAVERI,
+   CHIP_LIVERPOOL,      /* PlayStation 4 */
    CHIP_KABINI,
    CHIP_HAWAII,         /* Radeon 290, 390 */
    /* GFX8 (Volcanic Islands & Polaris) */
