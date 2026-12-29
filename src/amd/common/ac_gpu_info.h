@@ -231,8 +231,8 @@ struct ac_compiler_info {
    /* GFX6-GFX12, except GFX9: SMEM loads on NULL PRT page don't work. */
    uint32_t has_smem_with_null_prt_bug : 1;
    uint32_t has_desc_resource_level : 1;
-
-   uint32_t reserved : 1;
+   /* FLAT instructions hang the GPU. GFX7 can use MUBUF with a 64-bit address instead. */
+   uint32_t has_flat_hang_bug : 1;
 };
 
 struct radeon_info {

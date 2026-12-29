@@ -2308,6 +2308,7 @@ struct DeviceInfo {
    bool has_gfx6_mrt_export_bug = false;
    bool has_desc_resource_level = false;
    bool needs_aligned_vtx_fetch = false;
+   bool has_flat_hang_bug = false;
 
    int32_t scratch_global_offset_min;
    int32_t scratch_global_offset_max;

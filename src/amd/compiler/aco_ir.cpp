@@ -79,6 +79,7 @@ init_program(Program* program, Stage stage, const struct aco_shader_info* info,
    program->dev.has_16bank_lds = options->compiler_info->has_lds_bank_count_16;
 
    program->dev.needs_aligned_vtx_fetch = options->compiler_info->needs_aligned_vtx_fetch;
+   program->dev.has_flat_hang_bug = options->compiler_info->has_flat_hang_bug;
 
    program->dev.max_waves_per_simd = options->compiler_info->max_waves_per_simd;
    program->dev.simd_per_cu = options->compiler_info->num_simd_per_compute_unit;
