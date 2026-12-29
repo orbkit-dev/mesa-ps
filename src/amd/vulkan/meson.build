@@ -304,6 +304,15 @@ if radv_u_trace
   radv_flags += '-DRADV_U_TRACE=1'
 endif
 
+radv_link_with = [libamd_common, libamd_common_llvm, libamdgpu_addrlib]
+radv_dependencies = [
+  dep_llvm, dep_libdrm_amdgpu, dep_thread, dep_elf, dep_dl, dep_m,
+  dep_valgrind, radv_deps, idep_aco,
+  idep_mesautil, idep_nir, idep_vulkan_util, idep_vulkan_wsi,
+  idep_vulkan_runtime, idep_amd_generated_headers, idep_xmlconfig,
+  idep_radv_tracepoints,
+]
+
 libvulkan_radeon = shared_library(
   'vulkan_radeon',
   [libradv_files, radv_entrypoints, radv_drirc, sha1_h, bvh_spv, radv_annotate_layer],
@@ -312,16 +321,8 @@ libvulkan_radeon = shared_library(
     inc_include, inc_src, inc_amd, inc_amd_common, inc_amd_common_llvm,
     inc_util, inc_virtio_gpu
   ],
-  link_with : [
-    libamd_common, libamd_common_llvm, libamdgpu_addrlib,
-  ],
-  dependencies : [
-    dep_llvm, dep_libdrm_amdgpu, dep_thread, dep_elf, dep_dl, dep_m,
-    dep_valgrind, radv_deps, idep_aco,
-    idep_mesautil, idep_nir, idep_vulkan_util, idep_vulkan_wsi,
-    idep_vulkan_runtime, idep_amd_generated_headers, idep_xmlconfig,
-    idep_radv_tracepoints,
-  ],
+  link_with : radv_link_with,
+  dependencies : radv_dependencies,
   c_args : [no_override_init_args, radv_flags, c_msvc_compat_args],
   cpp_args : [radv_flags, cpp_msvc_compat_args],
   link_args : [
@@ -330,10 +331,22 @@ libvulkan_radeon = shared_library(
   link_depends : vulkan_icd_link_depends,
   gnu_symbol_visibility : 'hidden',
   name_prefix : host_machine.system() == 'windows' ? '' : [],
-  install : true,
+  build_by_default : not with_static_drivers,
+  install : not with_static_drivers,
 )
 
-if with_symbols_check
+if with_static_drivers
+  # Meson puts the archives in link_with into this one only when it installs it.
+  static_library(
+    'vulkan_radeon',
+    objects : libvulkan_radeon.extract_all_objects(recursive : false),
+    link_with : radv_link_with,
+    dependencies : declare_dependency(dependencies : radv_dependencies).partial_dependency(links : true),
+    install : true,
+  )
+endif
+
+if with_symbols_check and not with_static_drivers
   test(
     'radv symbols check',
     symbols_check,

@@ -40,8 +40,17 @@ libglesv1_cm = shared_library(
   version : '1.1.0',
   darwin_versions  : '3.0.0',
   name_prefix : host_machine.system() == 'windows' ? 'lib' : [],  # always use lib, but avoid warnings on !windows
-  install : true,
+  build_by_default : not with_static_drivers,
+  install : not with_static_drivers,
 )
+
+if with_static_drivers
+  static_library(
+    'GLESv1_CM' + get_option('gles-lib-suffix'),
+    objects : libglesv1_cm.extract_all_objects(recursive : false),
+    install : true,
+  )
+endif
 
 pkg.generate(
   name : 'glesv1_cm',
@@ -52,7 +61,7 @@ pkg.generate(
   libraries_private : gl_priv_libs,
 )
 
-if with_symbols_check
+if with_symbols_check and not with_static_drivers
   test(
     'es1-ABI-check',
     symbols_check,

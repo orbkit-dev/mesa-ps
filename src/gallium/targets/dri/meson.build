@@ -39,6 +39,21 @@ else
   libgallium_name = 'gallium-@0@'.format(meson.project_version())
 endif
 
+libgallium_dri_link_with = [
+  libmesa, libgalliumvl,
+  libgallium, libglapi, libpipe_loader_static, libws_null, libwsw, libswdri,
+  libswkmsdri, gallium_dri_link_with
+]
+libgallium_dri_link_whole = [libdri, gallium_dri_link_whole]
+libgallium_dri_dependencies = [
+  dep_libdrm, dep_llvm, dep_thread, idep_xmlconfig, idep_mesautil,
+  driver_swrast, driver_r300, driver_r600, driver_radeonsi, driver_nouveau,
+  driver_kmsro, driver_v3d, driver_vc4, driver_freedreno, driver_etnaviv,
+  driver_tegra, driver_i915, driver_svga, driver_virgl,
+  driver_panfrost, driver_iris, driver_lima, driver_zink, driver_d3d12,
+  driver_asahi, driver_crocus, driver_rocket, driver_ethosu
+]
+
 libgallium_dri = shared_library(
   libgallium_name,
   files('dri_target.c'),
@@ -49,23 +64,24 @@ libgallium_dri = shared_library(
   gnu_symbol_visibility : 'hidden',
   link_args : [ld_args_build_id, ld_args_gc_sections, gallium_dri_ld_args],
   link_depends : gallium_dri_link_depends,
-  link_with : [
-    libmesa, libgalliumvl,
-    libgallium, libglapi, libpipe_loader_static, libws_null, libwsw, libswdri,
-    libswkmsdri, gallium_dri_link_with
-  ],
-  link_whole : [libdri, gallium_dri_link_whole],
-  dependencies : [
-    dep_libdrm, dep_llvm, dep_thread, idep_xmlconfig, idep_mesautil,
-    driver_swrast, driver_r300, driver_r600, driver_radeonsi, driver_nouveau,
-    driver_kmsro, driver_v3d, driver_vc4, driver_freedreno, driver_etnaviv,
-    driver_tegra, driver_i915, driver_svga, driver_virgl,
-    driver_panfrost, driver_iris, driver_lima, driver_zink, driver_d3d12,
-    driver_asahi, driver_crocus, driver_rocket, driver_ethosu
-  ],
-  install : true,
+  link_with : libgallium_dri_link_with,
+  link_whole : libgallium_dri_link_whole,
+  dependencies : libgallium_dri_dependencies,
+  build_by_default : not with_static_drivers,
+  install : not with_static_drivers,
   name_suffix : libname_suffix,
 )
+
+if with_static_drivers
+  static_library(
+    libgallium_name,
+    objects : libgallium_dri.extract_all_objects(recursive : false),
+    link_with : libgallium_dri_link_with,
+    link_whole : libgallium_dri_link_whole,
+    dependencies : declare_dependency(dependencies : libgallium_dri_dependencies).partial_dependency(links : true),
+    install : true,
+  )
+endif
 
 shared_glapi_lib = libgallium_dri
 

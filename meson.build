@@ -507,6 +507,9 @@ with_platform_windows = _platforms.contains('windows')
 with_platform_macos = _platforms.contains('macos')
 with_platform_orbis = _platforms.contains('orbis')
 
+# A console program is one file, and the drivers are linked into it as archives.
+with_static_drivers = with_platform_orbis and get_option('default_library') == 'static'
+
 with_gfxstream_emulated_android = with_gfxstream_vk and with_platform_android and host_machine.system() == 'linux'
 if with_gfxstream_emulated_android
   # When building the android_stub with a non-Bionic sysroot/target, we to have

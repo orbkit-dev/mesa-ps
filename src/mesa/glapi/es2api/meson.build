@@ -40,8 +40,17 @@ libgles2 = shared_library(
   version : '2.0.0',
   darwin_versions : '3.0.0',
   name_prefix : host_machine.system() == 'windows' ? 'lib' : [],  # always use lib, but avoid warnings on !windows
-  install : true,
+  build_by_default : not with_static_drivers,
+  install : not with_static_drivers,
 )
+
+if with_static_drivers
+  static_library(
+    'GLESv2' + get_option('gles-lib-suffix'),
+    objects : libgles2.extract_all_objects(recursive : false),
+    install : true,
+  )
+endif
 
 pkg.generate(
   name : 'glesv2',
@@ -52,7 +61,7 @@ pkg.generate(
   libraries_private : gl_priv_libs,
 )
 
-if with_symbols_check
+if with_symbols_check and not with_static_drivers
   test(
     'es2-ABI-check',
     symbols_check,

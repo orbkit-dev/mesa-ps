@@ -206,12 +206,23 @@ libegl = shared_library(
   link_args : [ld_args_bsymbolic, ld_args_gc_sections, link_args_for_egl],
   link_depends : [link_deps_for_egl],
   dependencies : [deps_for_egl, dep_dl, dep_libdrm, dep_clock, dep_thread, idep_mesautil],
-  install : true,
+  build_by_default : not with_static_drivers,
+  install : not with_static_drivers,
   version : egl_lib_version,
   soversion : egl_lib_soversion,
   name_prefix : host_machine.system() == 'windows' ? 'lib' : [],  # always use lib, but avoid warnings on !windows
   vs_module_defs : egl_def
 )
+
+if with_static_drivers
+  static_library(
+    egl_lib_name,
+    objects : libegl.extract_all_objects(recursive : false),
+    link_with : libloader,
+    dependencies : idep_mesautil.partial_dependency(links : true),
+    install : true,
+  )
+endif
 
 if with_glvnd
   configure_file(
@@ -241,7 +252,7 @@ else
   )
 endif
 
-if with_symbols_check
+if with_symbols_check and not with_static_drivers
   if with_glvnd
     egl_symbols = files('egl-glvnd-symbols.txt')
   else
