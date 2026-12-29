@@ -68,6 +68,7 @@ radv_console_describe_prospero(uint64_t va_start, uint64_t va_end, struct radv_c
    memset(gpu, 0, sizeof(*gpu));
 
    gpu->name = "PlayStation 5 (RADV PROSPERO)";
+   gpu->needs_ngg_gs = true; /* it ignores VGT_GSVS_RING_SIZE in our streams, and the system has no call for it */
    describe_device(va_start, va_end, &gpu->device);
 
    /* Navi 10's, which also has 16 pipes. */

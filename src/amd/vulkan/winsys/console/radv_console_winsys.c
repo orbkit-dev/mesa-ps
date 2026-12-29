@@ -43,6 +43,7 @@ radv_console_query_gpu_info(uint64_t va_start, uint64_t va_end, bool compiler_co
       return false;
 
    snprintf(info->marketing_name, sizeof(info->marketing_name), "%s", gpu.name);
+   info->compiler_info.needs_ngg_gs = gpu.needs_ngg_gs;
 
    /* Everything mapped stays resident, and the GPU cannot reach memory outside the arena. There are no sync files. The
     * sync type has no timelines, so the physical device installs Mesa's emulation, and they work. */

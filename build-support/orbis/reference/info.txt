@@ -149,6 +149,7 @@
     has_cb_lt16bit_int_clamp_bug = 1
     has_vrs_frag_pos_z_bug = 0
     has_ngg_fully_culled_bug = 0
+    needs_ngg_gs = 0
     has_attr_ring_wait_bug = 0
     has_primid_instancing_bug = 0
     has_cs_regalloc_hang_bug = 0

@@ -233,6 +233,8 @@ struct ac_compiler_info {
    uint32_t has_desc_resource_level : 1;
    /* FLAT instructions hang the GPU. GFX7 can use MUBUF with a 64-bit address instead. */
    uint32_t has_flat_hang_bug : 1;
+   /* The program cannot set the GSVS ring, so a geometry shader without NGG hangs the GPU. */
+   uint32_t needs_ngg_gs : 1;
 };
 
 struct radeon_info {

@@ -14,6 +14,7 @@
 #include "nir/nir_xfb_info.h"
 #include "nir/radv_nir.h"
 #include "tools/radv_rmv.h"
+#include "util/log.h"
 #include "util/mesa-blake3.h"
 #include "util/os_time.h"
 #include "util/u_atomic.h"
@@ -1869,7 +1870,14 @@ radv_fill_shader_info_ngg(const struct radv_compiler_info *compiler_info, struct
       stages[MESA_SHADER_MESH].info.is_ngg = true;
    }
 
-   if (compiler_info->ac->gfx_level >= GFX11) {
+   const bool needs_ngg_gs = compiler_info->ac->needs_ngg_gs && active_nir_stages & VK_SHADER_STAGE_GEOMETRY_BIT;
+
+   if (needs_ngg_gs && stages[MESA_SHADER_GEOMETRY].nir->xfb_info) {
+      mesa_logw_once("radv: transform feedback after a geometry shader captures nothing on this GPU");
+      stages[MESA_SHADER_GEOMETRY].nir->xfb_info = NULL;
+   }
+
+   if (compiler_info->ac->gfx_level >= GFX11 || needs_ngg_gs) {
       if (stages[MESA_SHADER_GEOMETRY].nir)
          stages[MESA_SHADER_GEOMETRY].info.is_ngg = true;
    } else {
@@ -1916,8 +1924,11 @@ radv_fill_shader_info_ngg(const struct radv_compiler_info *compiler_info, struct
        * be disabled because if the next stage of VS/TES is GS and GS is unknown, it might use
        * streamout but it's not possible to know that when compiling VS or TES only.
        */
-      if (stages[MESA_SHADER_VERTEX].nir && stages[MESA_SHADER_VERTEX].info.next_stage == MESA_SHADER_GEOMETRY &&
-          !stages[MESA_SHADER_GEOMETRY].nir) {
+      if (compiler_info->ac->needs_ngg_gs) {
+         /* The GS will use NGG, whatever it does. */
+      } else if (stages[MESA_SHADER_VERTEX].nir &&
+                 stages[MESA_SHADER_VERTEX].info.next_stage == MESA_SHADER_GEOMETRY &&
+                 !stages[MESA_SHADER_GEOMETRY].nir) {
          stages[MESA_SHADER_VERTEX].info.is_ngg = false;
       } else if (stages[MESA_SHADER_TESS_EVAL].nir &&
                  stages[MESA_SHADER_TESS_EVAL].info.next_stage == MESA_SHADER_GEOMETRY &&

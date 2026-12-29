@@ -25,6 +25,7 @@ struct radv_console_gpu {
    struct amdgpu_gpu_info tiling;
    struct drm_amdgpu_memory_info memory;
    struct drm_amdgpu_info_hw_ip gfx;
+   bool needs_ngg_gs;
 };
 
 /* The GPU sees memory in [va_start, va_end). All 32-bit addresses must fall in one 4 GiB window, so the range must not
