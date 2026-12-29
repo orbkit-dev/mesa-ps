@@ -220,7 +220,6 @@ libradv_files = files(
 )
 
 if with_platform_console
-  # What describes the console's GPU also builds on a computer. What calls the console's system does not.
   radv_console_memory_files = files(
     'winsys/console/radv_console_memory.c',
     'winsys/console/radv_console_memory.h',
@@ -233,16 +232,14 @@ if with_platform_console
     'winsys/console/radv_console_sync.c',
   )
   libradv_files += radv_console_submit_files + files(
-    'winsys/console/orbis_tile_tables.h',
+    'winsys/console/radv_console_' + console_name + '.c',
     'winsys/console/radv_console_bo.c',
-    'winsys/console/radv_console_orbis_gpu.c',
     'winsys/console/radv_console_winsys.c',
     'winsys/console/radv_console_winsys.h',
   )
-  if cc.get_define('__PS4__') != ''
-    libradv_files += files('winsys/console/radv_console_orbis.c')
-  else
-    libradv_files += files('winsys/console/radv_console_host.c')
+  # A computer stands in for the PlayStation 4.
+  if console_name != 'prospero'
+    libradv_files += files('winsys/console/orbis_tile_tables.h', 'winsys/console/radv_console_orbis_gpu.c')
   endif
 endif
 
@@ -362,7 +359,7 @@ endif
 
 icd_file_name = libname_prefix + 'vulkan_radeon.' + libname_suffix
 
-if with_tests and with_platform_console and cc.get_define('__PS4__') == ''
+if with_tests and with_platform_console and console_name == 'host'
   foreach name, sources : {'memory' : radv_console_memory_files, 'submit' : radv_console_submit_files}
     test(
       'radv_console_' + name + '_test',

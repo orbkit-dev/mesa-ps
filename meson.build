@@ -159,7 +159,7 @@ with_any_opengl = with_opengl or with_gles1 or with_gles2
 
 system_has_kms_drm = ['openbsd', 'netbsd', 'freebsd', 'gnu/kfreebsd', 'dragonfly', 'linux', 'sunos', 'android', 'managarm'].contains(host_machine.system())
 
-# The PlayStation 4 runs a FreeBSD kernel and has no DRM.
+# The consoles run a FreeBSD kernel and have no DRM.
 if get_option('platforms').contains('console')
   system_has_kms_drm = false
 endif
@@ -506,6 +506,15 @@ with_platform_haiku = _platforms.contains('haiku')
 with_platform_windows = _platforms.contains('windows')
 with_platform_macos = _platforms.contains('macos')
 with_platform_console = _platforms.contains('console')
+
+# Whose system calls to use. A computer gets stand-ins, to test the driver without a console.
+if cc.get_define('__PROSPERO__') != ''
+  console_name = 'prospero'
+elif cc.get_define('__PS4__') != ''
+  console_name = 'orbis'
+else
+  console_name = 'host'
+endif
 
 # A console program is one file, and the drivers are linked into it as archives.
 with_static_drivers = with_platform_console and get_option('default_library') == 'static'

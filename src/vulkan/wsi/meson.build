@@ -35,12 +35,7 @@ else
 endif
 
 if with_platform_console
-  files_vulkan_wsi += files('wsi_console.c')
-  if cc.get_define('__PS4__') != ''
-    files_vulkan_wsi += files('wsi_console_orbis.c')
-  else
-    files_vulkan_wsi += files('wsi_console_host.c')
-  endif
+  files_vulkan_wsi += files('wsi_console.c', 'wsi_console_' + console_name + '.c')
 endif
 
 if with_platform_macos
