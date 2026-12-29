@@ -8,6 +8,8 @@
 #include "radv_console_platform.h"
 
 #include "util/log.h"
+#include "util/os_time.h"
+#include "util/u_atomic.h"
 
 #include <string.h>
 
@@ -61,12 +63,34 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
    return true;
 }
 
+/* Tells the system that a frame is complete. It can stop the GPU only there, and it kills a program that it wants to
+ * close and that never says so.
+ *
+ * The next submission then waits until the GPU is idle. So this happens when it is idle anyway, and once a second when
+ * it never is. The caller holds the ring's lock. */
+static void
+end_frame(bool idle)
+{
+   static int64_t last;
+   const int64_t now = os_time_get_nano();
+
+   if (!idle && now - last < 1000000000)
+      return;
+
+   last = now;
+   const int32_t err = sceGnmSubmitDone();
+   if (err)
+      mesa_logw("radv/console: sceGnmSubmitDone: 0x%08x", (unsigned)err);
+}
+
 bool
 radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
 {
    /* One buffer per call: the queue has stopped after calls with more. */
    void *buffers[] = {dwords};
    uint32_t sizes[] = {count * 4};
+
+   end_frame(p_atomic_read(fence) == value - 1);
 
    /* What the CPU wrote to memory outside its caches must have arrived. */
    __builtin_ia32_sfence();
