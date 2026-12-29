@@ -251,6 +251,11 @@ wsi_console_create_swapchain(VkIcdSurfaceBase *surface, VkDevice device, struct 
       return result;
    }
 
+   if (wsi_console_display_is_tiled()) {
+      chain->base.image_info.create.tiling = VK_IMAGE_TILING_OPTIMAL;
+      chain->base.image_info.wsi.scanout = true;
+   }
+
    chain->base.destroy = wsi_console_destroy;
    chain->base.get_wsi_image = wsi_console_get_wsi_image;
    chain->base.acquire_next_image = wsi_console_acquire_next_image;
@@ -297,6 +302,6 @@ wsi_console_init_wsi(struct wsi_device *wsi_device)
    iface->get_present_modes = wsi_console_get_present_modes;
    iface->create_swapchain = wsi_console_create_swapchain;
 
-   /* The display reads linear images. */
+   /* The display scans the images out, so there is nothing to blit to. */
    wsi_device->wants_linear = true;
 }

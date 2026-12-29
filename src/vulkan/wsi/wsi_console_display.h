@@ -15,7 +15,11 @@
 
 struct wsi_console_display;
 
-/* The images are linear, 32 bits per pixel, red in the lowest byte. Returns NULL when the display refuses them. */
+/* Whether the display reads images in the GPU's own layout for scan-out. Otherwise it reads linear ones. */
+bool wsi_console_display_is_tiled(void);
+
+/* The images have 32 bits per pixel, red in the lowest byte. The pitch is only for linear ones. Returns NULL when the
+ * display refuses them. */
 struct wsi_console_display *wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixels,
                                                      uint32_t image_count, void *const *images);
 

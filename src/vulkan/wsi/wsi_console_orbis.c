@@ -17,6 +17,12 @@ struct wsi_console_display {
    int64_t flips;
 };
 
+bool
+wsi_console_display_is_tiled(void)
+{
+   return false;
+}
+
 struct wsi_console_display *
 wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixels, uint32_t image_count,
                          void *const *images)

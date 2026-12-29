@@ -204,7 +204,8 @@ for c in draw dispatch indirect-draw indirect-dispatch geometry tessellation con
   probe "prospero-${c}" env RADV_CONSOLE_GPU=prospero RADV_CONSOLE_DUMP_STREAMS=1 \
     RADV_DEBUG="asm$([[ ${c} != meta ]] || echo ,metashaders)" "${BIN}/streamprobe" "${c}" &
 done
-NAMES+=(prospero-info prospero-gl-frame)
+NAMES+=(prospero-info prospero-gl-frame prospero-present)
+probe prospero-present env RADV_CONSOLE_GPU=prospero "${BIN}/presentprobe" &
 probe prospero-info env RADV_CONSOLE_GPU=prospero RADV_DEBUG=info "${BIN}/infoprobe" --create-device &
 probe prospero-gl-frame env RADV_CONSOLE_GPU=prospero RADV_CONSOLE_DUMP_STREAMS=1 RADV_DEBUG=asm \
   ZINK_DEBUG=nobgc,flushsync mesa_glthread=false "${BIN}/glframe" &
@@ -217,7 +218,7 @@ echo "== reference"
 reference info info || FAILED=1
 reference prospero-info info || FAILED=1
 for name in "${NAMES[@]}"; do
-  case "${name}" in prospero-info) ;; stream-*|prospero-*|gl-frame) reference "${name}" stream || FAILED=1 ;; esac
+  case "${name}" in prospero-info|prospero-present) ;; stream-*|prospero-*|gl-frame) reference "${name}" stream || FAILED=1 ;; esac
 done
 
 if (( FAILED )); then
