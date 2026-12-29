@@ -3513,6 +3513,11 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
 
    u_trace_state_init();
 
+#ifdef HAVE_ORBIS_PLATFORM
+   /* The driver is linked into the program. It names vkGetDeviceProcAddr only once there is an instance. */
+   PFN_vkVoidFunction vk_icdGetInstanceProcAddr(VkInstance instance, const char *name);
+   screen->vk_GetInstanceProcAddr = vk_icdGetInstanceProcAddr;
+#else
    screen->loader_lib = util_dl_open(VK_LIBNAME);
    if (!screen->loader_lib) {
       if (!screen->driver_name_is_inferred)
@@ -3528,6 +3533,7 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
          mesa_loge("ZINK: failed to get proc address");
       goto fail;
    }
+#endif
 
    if (config) {
       driParseConfigFiles(config->options, config->options_info,
@@ -3554,6 +3560,11 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
    screen->instance = instance;
    screen->instance_info = &instance_info;
    simple_mtx_unlock(&instance_lock);
+
+#ifdef HAVE_ORBIS_PLATFORM
+   screen->vk_GetDeviceProcAddr =
+      (PFN_vkGetDeviceProcAddr)screen->vk_GetInstanceProcAddr(screen->instance, "vkGetDeviceProcAddr");
+#endif
 
    if (zink_debug & ZINK_DEBUG_VALIDATION) {
       if (!screen->instance_info->have_layer_KHRONOS_validation &&
