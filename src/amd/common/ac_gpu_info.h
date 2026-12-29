@@ -332,6 +332,7 @@ struct radeon_info {
    bool has_cp_dma_unaligned_copy_perf_issue;
    bool has_clear_state_naninf_bug; /* CLEAR_STATE leaves garbage in PA_CL_NANINF_CNTL */
    bool has_cmask_bug; /* colour targets with CMASK do not work */
+   bool has_3d_tiling_bug; /* tiled 3D images do not work */
 
    /* Display features. */
    /* There are 2 display DCC codepaths, because display expects unaligned DCC. */

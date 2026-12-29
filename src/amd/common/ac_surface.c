@@ -1793,6 +1793,9 @@ static void gfx6_fill_addr_info_from_surf(const struct ac_addrlib *const addrlib
    if (surf->flags & (RADEON_SURF_Z_OR_SBUFFER) && mode < RADEON_SURF_MODE_1D)
       mode = RADEON_SURF_MODE_1D;
 
+   if (info->has_3d_tiling_bug && config->is_3d)
+      mode = RADEON_SURF_MODE_LINEAR_ALIGNED;
+
    /* Set the requested tiling mode. */
    switch (mode) {
    case RADEON_SURF_MODE_LINEAR_ALIGNED:
