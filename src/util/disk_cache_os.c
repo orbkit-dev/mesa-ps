@@ -1181,6 +1181,21 @@ disk_cache_touch_cache_user_marker(char *path)
 bool
 disk_cache_mmap_cache_index(void *mem_ctx, struct disk_cache *cache)
 {
+#ifdef HAVE_ORBIS_PLATFORM
+   /* The file exists to share the index between processes. A console runs one, and cannot give a file its size. */
+   const size_t index_size = sizeof(*cache->size) + CACHE_INDEX_MAX_KEYS * CACHE_KEY_SIZE;
+   uint8_t *index = mmap(NULL, index_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   if (index == MAP_FAILED)
+      return false;
+
+   cache->index_reserve = index;
+   cache->index_reserve_size = index_size;
+   cache->index_mmap = index;
+   cache->size = (p_atomic_uint64_t *) index;
+   cache->stored_keys = index + sizeof(uint64_t);
+   return true;
+#endif
+
    int fd = -1;
    bool mapped = false;
 
