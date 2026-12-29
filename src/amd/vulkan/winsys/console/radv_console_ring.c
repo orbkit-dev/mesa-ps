@@ -6,6 +6,8 @@
 #include "radv_console_ring.h"
 #include "radv_console_platform.h"
 
+#include "ac_cmdbuf.h"
+#include "ac_cmdbuf_cp.h"
 #include "sid.h"
 
 #include "util/log.h"
@@ -135,22 +137,21 @@ radv_console_ring_emit(struct radv_console_ring *ring, const uint32_t *dwords, u
    ring->cdw += count;
 }
 
+/* Ends the stream: waits until all engines are idle, writes back and invalidates the caches, and writes the number. */
 static void
-emit_fence(struct radv_console_ring *ring, volatile uint32_t *fence, uint32_t value, unsigned int_sel)
+emit_fence(struct radv_console_ring *ring, uint32_t number)
 {
-   const uint64_t va = (uintptr_t)fence;
-   const uint32_t packet[] = {
-      PKT3(PKT3_EVENT_WRITE_EOP, 4, 0),
-      EVENT_TYPE(V_028A90_CACHE_FLUSH_AND_INV_TS_EVENT) | EVENT_INDEX(5) | EVENT_TCL1_ACTION_ENA | EVENT_TC_ACTION_ENA,
-      va,
-      ((va >> 32) & 0xffff) | EOP_DST_SEL(EOP_DST_SEL_MEM) | EOP_INT_SEL(int_sel) |
-         EOP_DATA_SEL(EOP_DATA_SEL_VALUE_32BIT),
-      value,
-      0,
-   };
+   struct ac_cmdbuf cs = {.buf = ring->buf, .cdw = ring->cdw, .max_dw = RADV_CONSOLE_SLOT_DWORDS};
+   const uint32_t caches = ring->gfx_level >= GFX10
+                              ? S_491_GLM_WB(1) | S_491_GLM_INV(1) | S_491_GLV_INV(1) | S_491_GL1_INV(1) |
+                                   S_491_GL2_INV(1) | S_491_GL2_WB(1) | S_491_SEQ(V_587_SEQ_FORWARD)
+                              : EVENT_TCL1_ACTION_ENA | EVENT_TC_ACTION_ENA;
 
-   memcpy(ring->buf + ring->cdw, packet, sizeof(packet));
-   ring->cdw += ARRAY_SIZE(packet);
+   assert(ring->gfx_level);
+   ac_emit_cp_release_mem(&cs, ring->gfx_level, AMD_IP_GFX, V_028A90_CACHE_FLUSH_AND_INV_TS_EVENT, caches,
+                          EOP_DST_SEL_MEM, 2 /* interrupt when the write is confirmed */,
+                          EOP_DATA_SEL_VALUE_32BIT, (uintptr_t)ring->fence, number, (uintptr_t)ring->drain_fence);
+   ring->cdw = cs.cdw;
 }
 
 static void
@@ -215,9 +216,7 @@ radv_console_ring_end(struct radv_console_ring *ring)
    if (ring->dump)
       dump_stream(ring, number);
 
-   /* Two events: the first makes all engines go idle, the second writes after that. */
-   emit_fence(ring, ring->drain_fence, number - 1, EOP_INT_SEL_NONE);
-   emit_fence(ring, ring->fence, number, 2 /* interrupt when the write is confirmed */);
+   emit_fence(ring, number);
    emit_padding(ring);
 
    /* Before the GPU can write it to the fence. */

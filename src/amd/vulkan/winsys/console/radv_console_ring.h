@@ -11,6 +11,8 @@
 #ifndef RADV_CONSOLE_RING_H
 #define RADV_CONSOLE_RING_H
 
+#include "amd_family.h"
+
 #include "util/simple_mtx.h"
 
 #include <stdbool.h>
@@ -23,8 +25,9 @@
 
 struct radv_console_ring {
    volatile uint32_t *fence;       /* the number of the last submission that finished */
-   volatile uint32_t *drain_fence; /* written first, and never read */
+   volatile uint32_t *drain_fence; /* GFX7 writes this one first; never read */
    uint32_t *staging;
+   enum amd_gfx_level gfx_level;   /* set before the first submission */
    bool dump;
 
    /* The number of the last submission. Written under the mutex, read without it. */

@@ -127,6 +127,7 @@ radv_console_winsys_query_info(const BITSET_WORD *debug_flags, struct radeon_win
    if (!radv_console_query_gpu_info(arena->va_start, arena->va_end,
                                     !BITSET_TEST(debug_flags, RADV_DEBUG_NO_CACHE_COMPAT), &info->base))
       return VK_ERROR_INITIALIZATION_FAILED;
+   process.ring.gfx_level = info->base.gfx_level;
 
    if (arena->tess_factor_va) {
       assert(info->base.tess_factor_ring_size <= arena->tess_factor_size);

@@ -55,16 +55,19 @@ radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, 
    if (refuse)
       return false;
 
-   /* Two events, the second with the number, then padding. */
+   /* The fence, then padding. GFX7 has two events, the second with the number. GFX10 has one. */
+   const bool gfx10 = ring.gfx_level >= GFX10;
+   const uint32_t header = gfx10 ? PKT3(PKT3_RELEASE_MEM, 6, 0) : PKT3(PKT3_EVENT_WRITE_EOP, 4, 0);
+   const unsigned size = gfx10 ? 8 : 12, event = gfx10 ? 8 : 6, address = gfx10 ? 5 : 4, data = gfx10 ? 3 : 2;
    unsigned end = count;
    CHECK(count % 8 == 0 && fence == ring.fence);
-   while (end >= 12 && !(dwords[end - 6] == PKT3(PKT3_EVENT_WRITE_EOP, 4, 0) && dwords[end - 2] == value &&
-                         dwords[end - 4] == (uint32_t)(uintptr_t)fence))
+   while (end >= size && !(dwords[end - event] == header && dwords[end - data] == value &&
+                           dwords[end - address] == (uint32_t)(uintptr_t)fence))
       end--;
-   CHECK(end >= 12 && dwords[end - 12] == PKT3(PKT3_EVENT_WRITE_EOP, 4, 0) && count - end < 8);
+   CHECK(end >= size && dwords[end - size] == header && count - end < 8);
 
    last = dwords;
-   last_count = end - 12;
+   last_count = end - size;
    submissions++;
    return true;
 }
@@ -376,6 +379,7 @@ main(void)
    struct radeon_winsys_ctx *ctx;
 
    radv_console_ring_init(&ring, aligned_alloc(4096, RADV_CONSOLE_RING_BYTES));
+   ring.gfx_level = GFX7;
    radv_console_memory_init(&memory, &arena, is_idle, NULL);
    ws.ring = &ring;
    ws.memory = &memory;
@@ -390,6 +394,8 @@ main(void)
    test_split(ctx);
    test_slots(ctx);
    test_syncs(ctx);
+   test_threads();
+   ring.gfx_level = ws.info.gfx_level = GFX10;
    test_threads();
    ws.base.ctx_destroy(ctx);
 
