@@ -8349,7 +8349,8 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
 
    radv_init_default_state(cmd_buffer);
 
-   if (cmd_buffer->qf == RADV_QUEUE_COMPUTE || device->vk.enabled_features.taskShader) {
+   if (cmd_buffer->qf == RADV_QUEUE_COMPUTE || device->vk.enabled_features.taskShader ||
+       pdev->info.has_set_predication_bug) {
       uint32_t pred_value = 0;
       uint32_t pred_offset;
       if (!radv_cmd_buffer_upload_data(cmd_buffer, 4, &pred_value, &pred_offset)) {
@@ -11708,6 +11709,10 @@ radv_cs_begin_compute_predication(const struct radv_device *device, struct radv_
 
          /* Write 0 to the new predication VA (when the API condition != 0) */
          radv_emit_copy_data_imm(pdev, cs, 0, inv_va);
+
+         /* On the graphics queue ME writes the value and PFP reads it. */
+         if (cs->hw_ip == AMD_IP_GFX)
+            ac_emit_cp_pfp_sync_me(cs->b, false);
       }
 
       va = inv_va;
@@ -11731,6 +11736,25 @@ radv_cs_end_compute_predication(struct radv_cmd_stream *cs, uint32_t *count)
    assert(count >= cs->b->buf && count < end);
 
    *count = end - count - 1;
+
+   /* The field has 14 bits. A larger value would resume in the middle of a packet. */
+   assert(*count <= 0x3fff);
+}
+
+/**
+ * The same for draws and dispatches on the graphics queue, on chips where SET_PREDICATION does not work.
+ * Returns NULL when there is nothing to skip.
+ */
+static uint32_t *
+radv_begin_gfx_predication(struct radv_cmd_buffer *cmd_buffer)
+{
+   const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
+   const struct radv_physical_device *pdev = radv_device_physical(device);
+
+   if (!pdev->info.has_set_predication_bug || cmd_buffer->qf != RADV_QUEUE_GENERAL)
+      return NULL;
+
+   return radv_cs_begin_compute_predication(device, &cmd_buffer->state, cmd_buffer->cs);
 }
 
 ALWAYS_INLINE static void
@@ -11772,12 +11796,15 @@ radv_cs_emit_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t vertex_cou
 {
    const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
    struct radv_cmd_stream *cs = cmd_buffer->cs;
+   uint32_t *predication = radv_begin_gfx_predication(cmd_buffer);
 
    radeon_begin(cs);
    radeon_emit(PKT3(PKT3_DRAW_INDEX_AUTO, 1, cmd_buffer->state.cond_render.enabled));
    radeon_emit(vertex_count);
    radeon_emit(V_0287F0_DI_SRC_SEL_AUTO_INDEX | use_opaque);
    radeon_end();
+
+   radv_cs_end_compute_predication(cs, predication);
 
    radv_gfx12_emit_wa(device, &cmd_buffer->state, cs);
 }
@@ -11795,6 +11822,7 @@ radv_cs_emit_draw_indexed_packet(struct radv_cmd_buffer *cmd_buffer, uint64_t in
 {
    const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
    struct radv_cmd_stream *cs = cmd_buffer->cs;
+   uint32_t *predication = radv_begin_gfx_predication(cmd_buffer);
 
    radeon_begin(cs);
    radeon_emit(PKT3(PKT3_DRAW_INDEX_2, 4, cmd_buffer->state.cond_render.enabled));
@@ -11808,6 +11836,8 @@ radv_cs_emit_draw_indexed_packet(struct radv_cmd_buffer *cmd_buffer, uint64_t in
     */
    radeon_emit(V_0287F0_DI_SRC_SEL_DMA | S_0287F0_NOT_EOP(not_eop));
    radeon_end();
+
+   radv_cs_end_compute_predication(cs, predication);
 
    radv_gfx12_emit_wa(device, &cmd_buffer->state, cs);
 }
@@ -11835,6 +11865,8 @@ radv_cs_emit_indirect_draw_packet(struct radv_cmd_buffer *cmd_buffer, bool index
    if (draw_id_enable)
       draw_id_reg = ((base_reg + 4) - SI_SH_REG_OFFSET) >> 2;
 
+   uint32_t *predication = radv_begin_gfx_predication(cmd_buffer);
+
    radeon_begin(cs);
 
    if (!use_multi) {
@@ -11858,6 +11890,8 @@ radv_cs_emit_indirect_draw_packet(struct radv_cmd_buffer *cmd_buffer, bool index
    }
 
    radeon_end();
+
+   radv_cs_end_compute_predication(cs, predication);
 
    radv_gfx12_emit_wa(device, &cmd_buffer->state, cs);
 
@@ -15622,7 +15656,7 @@ radv_emit_dispatch_packets(struct radv_cmd_buffer *cmd_buffer, const struct radv
 
    radv_describe_dispatch(cmd_buffer, info);
 
-   ASSERTED unsigned cdw_max = radeon_check_space(ws, cs->b, 30);
+   ASSERTED unsigned cdw_max = radeon_check_space(ws, cs->b, 40);
 
    if (info->indirect_va) {
       const uint32_t grid_size_offset = radv_get_user_sgpr_loc(compute_shader, AC_UD_CS_GRID_SIZE);
@@ -15679,6 +15713,8 @@ radv_emit_dispatch_packets(struct radv_cmd_buffer *cmd_buffer, const struct radv
          if (cmd_buffer->qf == RADV_QUEUE_COMPUTE) {
             ace_predication = radv_cs_begin_compute_predication(device, &cmd_buffer->state, cs);
             predicating = false;
+         } else {
+            ace_predication = radv_begin_gfx_predication(cmd_buffer);
          }
 
          radeon_begin(cs);
@@ -15691,6 +15727,8 @@ radv_emit_dispatch_packets(struct radv_cmd_buffer *cmd_buffer, const struct radv
       if (cmd_buffer->qf == RADV_QUEUE_COMPUTE) {
          ace_predication = radv_cs_begin_compute_predication(device, &cmd_buffer->state, cs);
          predicating = false;
+      } else {
+         ace_predication = radv_begin_gfx_predication(cmd_buffer);
       }
 
       radeon_begin(cs);
@@ -17068,7 +17106,7 @@ radv_begin_conditional_rendering(struct radv_cmd_buffer *cmd_buffer, uint64_t va
 
    radv_emit_cache_flush(cmd_buffer, false);
 
-   if (cmd_buffer->qf == RADV_QUEUE_GENERAL) {
+   if (cmd_buffer->qf == RADV_QUEUE_GENERAL && !pdev->info.has_set_predication_bug) {
       if (pdev->info.has_32bit_predication) {
          radv_emit_set_predication_state(cmd_buffer, draw_visible, pred_op, va);
       } else {
@@ -17120,7 +17158,7 @@ radv_begin_conditional_rendering(struct radv_cmd_buffer *cmd_buffer, uint64_t va
          radv_emit_set_predication_state(cmd_buffer, draw_visible, pred_op, emulated_va);
       }
    } else {
-      /* Compute queue doesn't support predication and it's emulated elsewhere. */
+      /* Emulated with COND_EXEC at every draw and dispatch. */
    }
 
    /* Store conditional rendering user info. */
@@ -17135,12 +17173,14 @@ radv_begin_conditional_rendering(struct radv_cmd_buffer *cmd_buffer, uint64_t va
 void
 radv_end_conditional_rendering(struct radv_cmd_buffer *cmd_buffer)
 {
+   const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
+   const struct radv_physical_device *pdev = radv_device_physical(device);
    struct radv_cond_render_state *cond_render = &cmd_buffer->state.cond_render;
 
-   if (cmd_buffer->qf == RADV_QUEUE_GENERAL) {
+   if (cmd_buffer->qf == RADV_QUEUE_GENERAL && !pdev->info.has_set_predication_bug) {
       radv_emit_set_predication_state(cmd_buffer, false, 0, 0);
    } else {
-      /* Compute queue doesn't support predication, no need to emit anything here. */
+      /* Emulated with COND_EXEC, no need to emit anything here. */
    }
 
    /* Reset conditional rendering user info. */

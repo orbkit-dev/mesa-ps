@@ -335,6 +335,7 @@ struct radeon_info {
    bool has_3d_tiling_bug; /* tiled 3D images do not work */
    bool needs_tess_rings_always; /* the ring registers keep values from other programs */
    bool has_gs_ring_size_bug; /* legacy GS rings need twice the computed size, and are written past their end */
+   bool has_set_predication_bug; /* SET_PREDICATION hangs the CP */
 
    /* Display features. */
    /* There are 2 display DCC codepaths, because display expects unaligned DCC. */
