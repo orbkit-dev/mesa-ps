@@ -4,7 +4,7 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: orbis-mesa-vulkan
-Description: Mesa RADV for the PlayStation 4, as a statically linked ICD (no loader; the entry point is vk_icdGetInstanceProcAddr)
+Description: Mesa RADV for the @ORBIS_MESA_CONSOLE@, as a statically linked ICD (no loader; the entry point is vk_icdGetInstanceProcAddr)
 Version: @ORBIS_MESA_VERSION_STRING@
 Cflags: -I${includedir}
 Libs: @ORBIS_MESA_PC_VK_LIBS@

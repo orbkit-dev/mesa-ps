@@ -4,7 +4,7 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: orbis-mesa-gl
-Description: Mesa EGL/OpenGL ES/OpenGL for the PlayStation 4, as one archive group
+Description: Mesa EGL/OpenGL ES/OpenGL for the @ORBIS_MESA_CONSOLE@, as one archive group
 Version: @ORBIS_MESA_VERSION_STRING@
 Cflags: -I${includedir}
 Libs: @ORBIS_MESA_PC_GL_LIBS@

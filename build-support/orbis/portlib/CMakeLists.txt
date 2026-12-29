@@ -1,4 +1,4 @@
-# Installs the archives of a finished PlayStation 4 build of Mesa, with its headers and package files, into orbsdk's
+# Installs the archives of a finished PlayStation 4 or 5 build of Mesa, with its headers and package files, into orbsdk's
 # portlibs prefix. orbsdk's ports/orbis-mesa.sh builds Mesa and then runs this. Nothing is compiled here.
 #
 # SPDX-License-Identifier: MIT
@@ -7,10 +7,16 @@ cmake_minimum_required(VERSION 3.16)
 
 project(orbis_mesa_portlib NONE)
 
-if(NOT PS4)
+if(PS4)
+  set(ORBIS_MESA_CONSOLE "PlayStation 4")
+  set(ORBIS_MESA_SYSTEM_LIBS -lSceGnmDriver -lSceVideoOut)
+elseif(PROSPERO)
+  set(ORBIS_MESA_CONSOLE "PlayStation 5")
+  set(ORBIS_MESA_SYSTEM_LIBS -lSceAgc -lSceAgcDriver -lSceVideoOut)
+else()
   message(FATAL_ERROR
     "configure with -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake. This directory installs "
-    "the PS4 Mesa archives as a portlib; it is not a host build of Mesa.")
+    "the consoles' Mesa archives as a portlib; it is not a host build of Mesa.")
 endif()
 
 get_filename_component(MESA_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
@@ -165,8 +171,9 @@ if(ORBIS_MESA_ZLIB_NAME)
   string(APPEND _om_pc_gl " \${libdir}/${ORBIS_MESA_ZLIB_NAME}")
   string(APPEND _om_pc_vk " \${libdir}/${ORBIS_MESA_ZLIB_NAME}")
 endif()
-string(APPEND _om_pc_gl " -Wl,--end-group -Wl,--allow-multiple-definition -lSceGnmDriver -lSceVideoOut")
-string(APPEND _om_pc_vk " -Wl,--allow-multiple-definition -lSceGnmDriver -lSceVideoOut")
+list(JOIN ORBIS_MESA_SYSTEM_LIBS " " _om_pc_system)
+string(APPEND _om_pc_gl " -Wl,--end-group -Wl,--allow-multiple-definition ${_om_pc_system}")
+string(APPEND _om_pc_vk " -Wl,--allow-multiple-definition ${_om_pc_system}")
 set(ORBIS_MESA_PC_GL_LIBS "${_om_pc_gl}")
 set(ORBIS_MESA_PC_VK_LIBS "${_om_pc_vk}")
 
@@ -180,13 +187,13 @@ set(_om_pcs "${CMAKE_CURRENT_BINARY_DIR}/orbis-mesa-gl.pc"
 foreach(_alias egl glesv2 glesv1_cm)
   if(_alias STREQUAL "egl")
     set(ORBIS_MESA_PC_NAME "egl")
-    set(ORBIS_MESA_PC_DESC "Mesa EGL library for the PlayStation 4")
+    set(ORBIS_MESA_PC_DESC "Mesa EGL library for the ${ORBIS_MESA_CONSOLE}")
   elseif(_alias STREQUAL "glesv2")
     set(ORBIS_MESA_PC_NAME "glesv2")
-    set(ORBIS_MESA_PC_DESC "Mesa OpenGL ES 2.0/3.x library for the PlayStation 4")
+    set(ORBIS_MESA_PC_DESC "Mesa OpenGL ES 2.0/3.x library for the ${ORBIS_MESA_CONSOLE}")
   else()
     set(ORBIS_MESA_PC_NAME "glesv1_cm")
-    set(ORBIS_MESA_PC_DESC "Mesa OpenGL ES 1.1 CM library for the PlayStation 4")
+    set(ORBIS_MESA_PC_DESC "Mesa OpenGL ES 1.1 CM library for the ${ORBIS_MESA_CONSOLE}")
   endif()
   configure_file("${CMAKE_CURRENT_LIST_DIR}/orbis-mesa-alias.pc.in"
                  "${CMAKE_CURRENT_BINARY_DIR}/${_alias}.pc" @ONLY)

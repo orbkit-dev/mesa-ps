@@ -3,7 +3,9 @@
 #
 #   ORBSDK_ROOT=<orbsdk> ORBIS_MESA_BUILD=<meson build> build-support/orbis/portlib/test/run-package-test.sh
 #
-# WORKDIR=<dir> keeps what it makes. SPDX-License-Identifier: MIT
+# ORBSDK_TARGET=prospero tests the package for the PlayStation 5. WORKDIR=<dir> keeps what it makes.
+#
+# SPDX-License-Identifier: MIT
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -18,6 +20,10 @@ MESABUILD="${ORBIS_MESA_BUILD:-$MESASRC/build-orbis}"
 WORKDIR="${WORKDIR:-$(mktemp -d)}"
 mkdir -p "$WORKDIR"
 PREFIX="$WORKDIR/prefix"
+case "${ORBSDK_TARGET:-orbis}" in
+  prospero) SYSTEM_LIBS="-lSceAgc -lSceAgcDriver -lSceVideoOut" ;;
+  *)        SYSTEM_LIBS="-lSceGnmDriver -lSceVideoOut" ;;
+esac
 fail=0
 say(){ printf '== %s\n' "$*"; }
 bad(){ printf '!! %s\n' "$*" >&2; fail=1; }
@@ -92,7 +98,7 @@ say "4. what the link line and the executables say"
 LINKTXT="$WORKDIR/consumer-build/CMakeFiles/consumer_gl.dir/link.txt"
 if [ -f "$LINKTXT" ]; then
   for want in -- '--start-group' '--end-group' '--whole-archive' '--no-whole-archive' \
-              "$PREFIX/lib/libEGL.a" "$PREFIX/lib/libvulkan_radeon.a" -lSceGnmDriver -lSceVideoOut; do
+              "$PREFIX/lib/libEGL.a" "$PREFIX/lib/libvulkan_radeon.a" $SYSTEM_LIBS; do
     [ "$want" = "--" ] && continue
     grep -q -- "$want" "$LINKTXT" || bad "the generated link line has no $want - the package's group did not travel"
   done

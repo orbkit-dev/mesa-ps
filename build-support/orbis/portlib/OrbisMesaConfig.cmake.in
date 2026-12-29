@@ -66,8 +66,7 @@ endif()
 list(APPEND _om_group
   "-Wl,--end-group"
   "-Wl,--allow-multiple-definition"
-  "-lSceGnmDriver"
-  "-lSceVideoOut")
+  @ORBIS_MESA_SYSTEM_LIBS@)
 
 if(NOT TARGET OrbisMesa::GL)
   add_library(OrbisMesa::GL INTERFACE IMPORTED)
@@ -80,7 +79,7 @@ set(_om_vk "${_om_radv_whole}")
 if(OrbisMesa_ZLIB_LIBRARY)
   list(APPEND _om_vk "${OrbisMesa_ZLIB_LIBRARY}")
 endif()
-list(APPEND _om_vk "-Wl,--allow-multiple-definition" "-lSceGnmDriver" "-lSceVideoOut")
+list(APPEND _om_vk "-Wl,--allow-multiple-definition" @ORBIS_MESA_SYSTEM_LIBS@)
 
 if(NOT TARGET OrbisMesa::Vulkan)
   add_library(OrbisMesa::Vulkan INTERFACE IMPORTED)
