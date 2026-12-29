@@ -1,0 +1,78 @@
+/*
+ * Copyright 2026 Mikołaj Mikołajczyk
+ * SPDX-License-Identifier: MIT
+ *
+ * Stands in for a console's system calls when the driver is built for a computer, to test it without a console.
+ */
+
+#include "radv_console_platform.h"
+
+#include "util/log.h"
+#include "util/u_atomic.h"
+
+#include <errno.h>
+#include <inttypes.h>
+#include <sched.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+bool
+radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)
+{
+   void *map = mmap(NULL, private_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   if (map == MAP_FAILED)
+      return false;
+
+   /* Fixed addresses, so that command streams can be compared. Only granted ranges have memory. */
+   *arena = (struct radv_console_arena){0};
+   arena->va_start = 2ull * 1024 * 1024;
+   arena->va_end = 16ull * 1024 * 1024 * 1024;
+   arena->page_size = getpagesize();
+   arena->private_map = map;
+   arena->private_size = private_size;
+   return true;
+}
+
+bool
+radv_console_grant(uint64_t va, uint64_t size)
+{
+   void *map = mmap((void *)(uintptr_t)va, size, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+   if (map == MAP_FAILED) {
+      mesa_loge("radv/console: cannot map 0x%" PRIx64 "+0x%" PRIx64 ": %s", va, size, strerror(errno));
+      return false;
+   }
+   return true;
+}
+
+void
+radv_console_revoke(uint64_t va, uint64_t size)
+{
+   munmap((void *)(uintptr_t)va, size);
+}
+
+/* A computer has one bus. */
+bool
+radv_console_use_uncached(uint64_t va, uint64_t size, uint64_t *phys)
+{
+   return false;
+}
+
+void
+radv_console_put_back(uint64_t va, uint64_t size, uint64_t phys)
+{
+}
+
+bool
+radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
+{
+   p_atomic_set(fence, value);
+   return true;
+}
+
+void
+radv_console_pause(void)
+{
+   sched_yield();
+}

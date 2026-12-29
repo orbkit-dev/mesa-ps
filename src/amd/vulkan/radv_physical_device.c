@@ -40,6 +40,8 @@
 #include "drm-uapi/amdgpu_drm.h"
 #include "util/os_drm.h"
 #include "winsys/amdgpu/radv_amdgpu_winsys_public.h"
+#elif defined(HAVE_ORBIS_PLATFORM)
+#include "winsys/console/radv_console_winsys.h"
 #endif
 #include "git_sha1.h"
 
@@ -886,7 +888,8 @@ radv_physical_device_get_supported_extensions(const struct radv_physical_device 
       .EXT_legacy_vertex_attributes = !pdev->use_llvm,
       .EXT_line_rasterization = true,
       .EXT_load_store_op_none = true,
-      .EXT_map_memory_placed = true,
+      /* On a console the GPU and the CPU use one mapping, so the application cannot choose its address. */
+      .EXT_map_memory_placed = MESA_SYSTEM_HAS_KMS_DRM,
       .EXT_memory_budget = true,
       .EXT_memory_priority = true,
       .EXT_mesh_shader = radv_taskmesh_enabled(pdev),
@@ -1284,7 +1287,7 @@ radv_physical_device_get_features(const struct radv_physical_device *pdev, struc
       .shaderSubgroupUniformControlFlow = true,
 
       /* VK_EXT_map_memory_placed */
-      .memoryMapPlaced = true,
+      .memoryMapPlaced = MESA_SYSTEM_HAS_KMS_DRM,
       .memoryMapRangePlaced = false,
       .memoryUnmapReserve = true,
 
@@ -2599,12 +2602,13 @@ static VkResult
 radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm_device,
                                 struct radv_physical_device **pdev_out)
 {
-#if !MESA_SYSTEM_HAS_KMS_DRM
+#if !MESA_SYSTEM_HAS_KMS_DRM && !defined(HAVE_ORBIS_PLATFORM)
    assert(drm_device == NULL);
    return VK_ERROR_INCOMPATIBLE_DRIVER;
 #else
    VkResult result;
    int fd = -1;
+#if MESA_SYSTEM_HAS_KMS_DRM
    const char *path = drm_device->nodes[DRM_NODE_RENDER];
    enum radv_drm_device_type drm_device_type;
    drmVersionPtr version;
@@ -2648,6 +2652,7 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
 
    if (RADV_DEBUG(instance, STARTUP))
       fprintf(stderr, "radv: info: Found device '%s'.\n", path);
+#endif
 
    struct radv_physical_device *pdev =
       vk_zalloc2(&instance->vk.alloc, NULL, sizeof(*pdev), 8, VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE);
@@ -2670,14 +2675,18 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
       goto fail;
    }
 
+   struct radeon_winsys_info winsys_info;
+
+#if MESA_SYSTEM_HAS_KMS_DRM
    pdev->drm_device_type = drm_device_type;
 
    const bool is_virtio =
       pdev->drm_device_type == RADV_DRM_DEVICE_AMDGPU_VPIPE || pdev->drm_device_type == RADV_DRM_DEVICE_VIRTIO;
 
-   struct radeon_winsys_info winsys_info;
-
    result = radv_amdgpu_winsys_query_info(fd, instance->debug_flags, is_virtio, &winsys_info);
+#else
+   result = radv_console_winsys_query_info(instance->debug_flags, &winsys_info);
+#endif
    if (result != VK_SUCCESS) {
       result = vk_errorf(instance, result, "failed to query GPU info");
       goto fail;
@@ -2708,6 +2717,7 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
    pdev->sync_types[num_sync_types++] = NULL;
    pdev->vk.supported_sync_types = pdev->sync_types;
 
+#if MESA_SYSTEM_HAS_KMS_DRM
    if (instance->vk.enabled_extensions.KHR_display) {
       pdev->wsi_master_fd = open(drm_device->nodes[DRM_NODE_PRIMARY], O_RDWR | O_CLOEXEC);
       if (pdev->wsi_master_fd >= 0) {
@@ -2726,6 +2736,7 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
       if (fd != -1)
          pdev->wsi_syncobj_fd = os_dupfd_cloexec(fd);
    }
+#endif
 
    /* Allow all devices on a virtual winsys, otherwise do a basic support check. */
    if (!radv_is_gpu_supported(&pdev->info)) {
@@ -2868,6 +2879,7 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
    radv_physical_device_get_supported_extensions(pdev, &pdev->vk.supported_extensions);
    radv_physical_device_get_features(pdev, &pdev->vk.supported_features);
 
+#if MESA_SYSTEM_HAS_KMS_DRM
    struct stat primary_stat = {0}, render_stat = {0};
 
    pdev->available_nodes = drm_device->available_nodes;
@@ -2888,6 +2900,7 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
       goto fail;
    }
    pdev->render_devid = render_stat.st_rdev;
+#endif
 
    if (radv_device_get_cache_uuid(pdev, pdev->cache_uuid)) {
       result = vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED, "cannot generate UUID");
@@ -2957,6 +2970,19 @@ fail_fd:
    return result;
 #endif
 }
+
+#ifdef HAVE_ORBIS_PLATFORM
+VkResult
+enumerate_console_physical_device(struct vk_instance *vk_instance)
+{
+   struct radv_physical_device *pdev = NULL;
+
+   VkResult result = radv_physical_device_try_create((struct radv_instance *)vk_instance, NULL, &pdev);
+   if (result == VK_SUCCESS)
+      list_addtail(&pdev->vk.link, &vk_instance->physical_devices.list);
+   return result;
+}
+#endif
 
 VkResult
 create_drm_physical_device(struct vk_instance *vk_instance, struct _drmDevice *device, struct vk_physical_device **out)
@@ -3209,7 +3235,13 @@ radv_GetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDevice physicalDevice, ui
    }
 }
 
-#if !MESA_SYSTEM_HAS_KMS_DRM
+#if defined(HAVE_ORBIS_PLATFORM)
+static void
+radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
+{
+   radv_console_winsys_query_heap_info(heap_info);
+}
+#elif !MESA_SYSTEM_HAS_KMS_DRM
 static void
 radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
 {

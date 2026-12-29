@@ -219,6 +219,33 @@ libradv_files = files(
   'radv_winsys_info.h',
 )
 
+if with_platform_orbis
+  # What describes the console's GPU also builds on a computer. What calls the console's system does not.
+  radv_console_memory_files = files(
+    'winsys/console/radv_console_memory.c',
+    'winsys/console/radv_console_memory.h',
+    'winsys/console/radv_console_platform.h',
+  )
+  radv_console_submit_files = radv_console_memory_files + files(
+    'winsys/console/radv_console_cs.c',
+    'winsys/console/radv_console_ring.c',
+    'winsys/console/radv_console_ring.h',
+    'winsys/console/radv_console_sync.c',
+  )
+  libradv_files += radv_console_submit_files + files(
+    'winsys/console/orbis_tile_tables.h',
+    'winsys/console/radv_console_bo.c',
+    'winsys/console/radv_console_orbis_gpu.c',
+    'winsys/console/radv_console_winsys.c',
+    'winsys/console/radv_console_winsys.h',
+  )
+  if cc.get_define('__PS4__') != ''
+    libradv_files += files('winsys/console/radv_console_orbis.c')
+  else
+    libradv_files += files('winsys/console/radv_console_host.c')
+  endif
+endif
+
 if system_has_kms_drm
   libradv_files += files(
     'winsys/amdgpu/radv_amdgpu_bo.c',
@@ -321,6 +348,28 @@ if with_symbols_check
 endif
 
 icd_file_name = libname_prefix + 'vulkan_radeon.' + libname_suffix
+
+if with_tests and with_platform_orbis and cc.get_define('__PS4__') == ''
+  foreach name, sources : {'memory' : radv_console_memory_files, 'submit' : radv_console_submit_files}
+    test(
+      'radv_console_' + name + '_test',
+      executable(
+        'radv_console_' + name + '_test',
+        [sources, files('winsys/console/tests/radv_console_' + name + '_test.c')],
+        include_directories : [
+          inc_include, inc_src, inc_amd, inc_amd_common, include_directories('.', 'winsys/console'),
+        ],
+        link_with : [libamd_common],
+        dependencies : [
+          dep_thread, dep_m, idep_mesautil, idep_nir, idep_vulkan_util, idep_vulkan_runtime,
+          idep_amd_generated_headers,
+        ],
+        c_args : radv_flags,
+      ),
+      suite : ['amd'],
+    )
+  endforeach
+endif
 
 icd_command = [
   prog_python, '@INPUT0@',
