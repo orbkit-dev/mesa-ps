@@ -82,6 +82,9 @@ init_dt_type(struct kopper_displaytarget *cdt)
       cdt->type = KOPPER_WIN32;
       break;
 #endif
+   case VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT:
+      cdt->type = KOPPER_HEADLESS;
+      break;
    default:
       UNREACHABLE("unsupported!");
    }
@@ -121,6 +124,11 @@ kopper_CreateSurface(struct zink_screen *screen, struct kopper_displaytarget *cd
       break;
    }
 #endif
+   case VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT: {
+      VkHeadlessSurfaceCreateInfoEXT *headless = (VkHeadlessSurfaceCreateInfoEXT *)&cdt->info.bos;
+      error = VKSCR(CreateHeadlessSurfaceEXT)(screen->instance, headless, NULL, &surface);
+      break;
+   }
    default:
       UNREACHABLE("unsupported!");
    }
@@ -250,6 +258,10 @@ find_dt_entry(struct zink_screen *screen, const struct kopper_displaytarget *cdt
       break;
    }
 #endif
+   case KOPPER_HEADLESS:
+      /* No window that two drawables could share: every drawable has its own surface. */
+      he = _mesa_hash_table_search(&screen->dts, cdt->loader_private);
+      break;
    default:
       UNREACHABLE("unsupported!");
    }
@@ -348,6 +360,7 @@ kopper_CreateSwapchain(struct zink_screen *screen, struct kopper_displaytarget *
          cswap->scci.imageExtent.height = cdt->caps.currentExtent.height;
       }
       break;
+   case KOPPER_HEADLESS:
    case KOPPER_WAYLAND:
       /* On Wayland, currentExtent is the special value (0xFFFFFFFF, 0xFFFFFFFF), indicating that the
        * surface size will be determined by the extent of a swapchain targeting the surface. Whatever the
@@ -458,6 +471,7 @@ zink_kopper_displaytarget_create(struct zink_screen *screen, unsigned tex_usage,
       struct kopper_displaytarget k;
       struct hash_entry *he = NULL;
       k.info = *info;
+      k.loader_private = (void *)loader_private;
       init_dt_type(&k);
       simple_mtx_lock(&screen->dt_lock);
       if (unlikely(!screen->dts.table)) {
@@ -467,6 +481,7 @@ zink_kopper_displaytarget_create(struct zink_screen *screen, unsigned tex_usage,
             break;
          case KOPPER_WAYLAND:
          case KOPPER_WIN32:
+         case KOPPER_HEADLESS:
             _mesa_hash_table_init(&screen->dts, screen, _mesa_hash_pointer, _mesa_key_pointer_equal);
             break;
          default:
@@ -539,6 +554,9 @@ zink_kopper_displaytarget_create(struct zink_screen *screen, unsigned tex_usage,
       break;
    }
 #endif
+   case KOPPER_HEADLESS:
+      _mesa_hash_table_insert(&screen->dts, cdt->loader_private, cdt);
+      break;
    default:
       UNREACHABLE("unsupported!");
    }
