@@ -848,6 +848,17 @@ radv_init_graphics_state(struct radv_cmd_stream *cs, struct radv_device *device)
    }
 }
 
+/* With has_gs_ring_size_bug the GPU writes past the size it is told. How far is not known. 16 times the size holds every
+ * test so far, and 512 MiB is the most that a console can spare. */
+static uint64_t
+radv_gs_ring_alloc_size(const struct radv_physical_device *pdev, uint32_t size)
+{
+   if (!pdev->info.has_gs_ring_size_bug)
+      return size;
+
+   return MAX2(size, MIN2(size * 16ull, 512ull * 1024 * 1024));
+}
+
 static VkResult
 radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *device,
                         const struct radv_queue_ring_info *needs, bool secure)
@@ -894,16 +905,16 @@ radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *devi
    }
 
    if (needs->esgs_ring_size > queue->ring_info.esgs_ring_size) {
-      result = radv_bo_create(device, NULL, needs->esgs_ring_size, 4096, RADEON_DOMAIN_VRAM, ring_bo_flags,
-                              RADV_BO_PRIORITY_SCRATCH, 0, true, &esgs_ring_bo);
+      result = radv_bo_create(device, NULL, radv_gs_ring_alloc_size(pdev, needs->esgs_ring_size), 4096,
+                              RADEON_DOMAIN_VRAM, ring_bo_flags, RADV_BO_PRIORITY_SCRATCH, 0, true, &esgs_ring_bo);
       if (result != VK_SUCCESS)
          goto fail;
       radv_rmv_log_command_buffer_bo_create(device, esgs_ring_bo, 0, 0, needs->esgs_ring_size);
    }
 
    if (needs->gsvs_ring_size > queue->ring_info.gsvs_ring_size) {
-      result = radv_bo_create(device, NULL, needs->gsvs_ring_size, 4096, RADEON_DOMAIN_VRAM, ring_bo_flags,
-                              RADV_BO_PRIORITY_SCRATCH, 0, true, &gsvs_ring_bo);
+      result = radv_bo_create(device, NULL, radv_gs_ring_alloc_size(pdev, needs->gsvs_ring_size), 4096,
+                              RADEON_DOMAIN_VRAM, ring_bo_flags, RADV_BO_PRIORITY_SCRATCH, 0, true, &gsvs_ring_bo);
       if (result != VK_SUCCESS)
          goto fail;
       radv_rmv_log_command_buffer_bo_create(device, gsvs_ring_bo, 0, 0, needs->gsvs_ring_size);
