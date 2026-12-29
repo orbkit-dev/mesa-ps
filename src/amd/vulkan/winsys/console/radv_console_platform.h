@@ -55,6 +55,9 @@ struct radv_console_arena {
 
 bool radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena);
 
+/* The part of it that both consoles share, in radv_console_direct_memory.c. That file also has the four functions below. */
+bool radv_console_direct_memory_create(uint64_t private_size, struct radv_console_arena *arena);
+
 /* Give the CPU and the GPU access to a range, or take it away. Both cover whole pages. A range without access keeps its
  * address, so nothing else in the process can move in. */
 bool radv_console_grant(uint64_t va, uint64_t size);

@@ -237,6 +237,9 @@ if with_platform_console
     'winsys/console/radv_console_winsys.c',
     'winsys/console/radv_console_winsys.h',
   )
+  if console_name != 'host'
+    libradv_files += files('winsys/console/radv_console_direct_memory.c')
+  endif
   # A computer can stand in for each console's GPU.
   if console_name != 'prospero'
     libradv_files += files('winsys/console/orbis_tile_tables.h', 'winsys/console/radv_console_orbis_gpu.c')
