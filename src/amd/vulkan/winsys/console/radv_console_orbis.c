@@ -54,6 +54,12 @@ end_frame(bool idle)
       mesa_logw("radv/console: sceGnmSubmitDone: 0x%08x", (unsigned)err);
 }
 
+void
+radv_console_set_tess_rings(uint64_t factor_va, uint32_t factor_size, uint32_t hs_offchip_param)
+{
+   /* The registers in our streams are enough. */
+}
+
 bool
 radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
 {

@@ -47,6 +47,19 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
    return true;
 }
 
+void
+radv_console_set_tess_rings(uint64_t factor_va, uint32_t factor_size, uint32_t hs_offchip_param)
+{
+   /* When the sizes differ from RADV's, some draws lose their patches. */
+   int32_t err = sceAgcDriverSetTFRing(factor_va, factor_size);
+   if (err)
+      mesa_loge("radv/console: sceAgcDriverSetTFRing: 0x%08x", (unsigned)err);
+
+   err = sceAgcDriverSetHsOffchipParam(hs_offchip_param >> 16, hs_offchip_param & 0xffff);
+   if (err)
+      mesa_loge("radv/console: sceAgcDriverSetHsOffchipParam: 0x%08x", (unsigned)err);
+}
+
 bool
 radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
 {

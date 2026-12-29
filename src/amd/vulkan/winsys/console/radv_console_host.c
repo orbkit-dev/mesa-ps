@@ -76,6 +76,11 @@ radv_console_put_back(uint64_t va, uint64_t size, uint64_t phys)
 {
 }
 
+void
+radv_console_set_tess_rings(uint64_t factor_va, uint32_t factor_size, uint32_t hs_offchip_param)
+{
+}
+
 bool
 radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value)
 {
