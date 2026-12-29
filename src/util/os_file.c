@@ -224,6 +224,10 @@ os_read_file(const char *filename, size_t *size)
 typedef void *kvaddr_t;
 #elif DETECT_OS_FREEBSD
 #include <sys/file.h>
+#include <sys/param.h>
+#if __FreeBSD_version < 1200000
+typedef void *kvaddr_t;
+#endif
 #define kinfo_file xfile
 #define f_pid xf_pid
 #define f_fd xf_fd
