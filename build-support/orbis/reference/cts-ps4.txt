@@ -1,4 +1,4 @@
-# 4 runs of one package on 2026-12-30, PS4. Driver: mesa-ps bdae3ce6a54.
+# 2 runs on 2026-12-30, PS4. Driver: mesa-ps 540af20934c (geometry shader rings of 4 MiB).
 # deqp-vk: VK-GL-CTS 01ffc5c810c0. SDK: orbsdk 964ffda, sysroot ABI 36e5d938086192e2.
 dEQP-VK.api.smoke.asm_triangle Pass
 dEQP-VK.api.smoke.asm_triangle_no_opname Pass
@@ -228,7 +228,7 @@ dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_push_template.comb
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_push_template.sampler_immutable.tess_eval.descriptor_array.cube_base_slice Pass
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_push_template.storage_image.fragment.multiple_contiguous_descriptors.cube_base_slice Pass
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.combined_image_sampler_immutable.no_access.descriptor_array.2d_base_slice Pass
-dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.combined_image_sampler_mutable.geometry.multiple_descriptor_sets.multiple_arbitrary_descriptors.2d_base_slice Fail/Pass
+dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.combined_image_sampler_mutable.geometry.multiple_descriptor_sets.multiple_arbitrary_descriptors.2d_base_slice Pass
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.sampler_immutable.fragment.multiple_descriptor_sets.multiple_contiguous_descriptors.cube_array_base_mip Pass
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.sampler_immutable.vertex_fragment.multiple_descriptor_sets.multiple_contiguous_descriptors.cube_array_base_mip Pass
 dEQP-VK.binding_model.shader_access.primary_cmd_buf.bind.with_template.sampler_mutable.tess_eval.multiple_descriptor_sets.single_descriptor.2d_base_mip Pass
@@ -265,9 +265,9 @@ dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.storage_image.tess_ev
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.uniform_buffer_dynamic.tess_eval.multiple_discontiguous_descriptor_sets.multiple_contiguous_descriptors.offset_view_zero_dynamic_zero Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push.combined_image_sampler_mutable.tess_eval.descriptor_array.cube_array_base_mip Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push.sampler_mutable.tess_ctrl.single_descriptor.2d_array_base_mip Pass
-dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push_template.combined_image_sampler_immutable.geometry.multiple_arbitrary_descriptors.2d_base_slice Fail/Pass
+dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push_template.combined_image_sampler_immutable.geometry.multiple_arbitrary_descriptors.2d_base_slice Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push_template.sampler_immutable.no_access.single_descriptor.cube_base_mip Pass
-dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push_template.storage_image.geometry.multiple_contiguous_descriptors.2d_base_slice Fail/Pass
+dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_push_template.storage_image.geometry.multiple_contiguous_descriptors.2d_base_slice Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_template.combined_image_sampler_immutable.tess_ctrl.multiple_descriptor_sets.multiple_contiguous_descriptors.3d_base_mip Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_template.combined_image_sampler_mutable.tess_ctrl.single_descriptor.2d_array_base_slice Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind.with_template.sampler_immutable.tess_ctrl.multiple_descriptor_sets.multiple_discontiguous_descriptors.1d_base_slice Pass
@@ -282,7 +282,7 @@ dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.sampler_mutable.tess
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.storage_buffer_dynamic.vertex.descriptor_array.offset_view_nonzero_dynamic_zero Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.storage_image.vertex_fragment.multiple_descriptor_sets.multiple_contiguous_descriptors.cube_base_slice Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.uniform_texel_buffer.vertex.multiple_discontiguous_descriptor_sets.multiple_contiguous_descriptors.offset_zero Pass
-dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.with_push.sampler_immutable.geometry.multiple_discontiguous_descriptors.cube Fail/Pass
+dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.with_push.sampler_immutable.geometry.multiple_discontiguous_descriptors.cube Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.with_push.storage_buffer.tess_eval.multiple_arbitrary_descriptors.offset_view_zero Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.with_push_template.combined_image_sampler_immutable.vertex.single_descriptor.cube Pass
 dEQP-VK.binding_model.shader_access.secondary_cmd_buf.bind2.with_push_template.sampler_immutable.vertex_fragment.multiple_discontiguous_descriptors.2d_array_base_mip Pass
@@ -1095,10 +1095,10 @@ dEQP-VK.renderpasses.renderpass1.suballocation.formats.r8g8b8a8_sint.load.clear 
 dEQP-VK.renderpasses.renderpass1.suballocation.formats.r8g8b8a8_uint.input.load.dont_care.self_dep_clear_use_input_aspect_ms Pass
 dEQP-VK.renderpasses.renderpass1.suballocation.multisample.b8g8r8a8_srgb.samples_8 Pass
 dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.a2r10g10b10_unorm_pack32.max_attachments_4_samples_4 Pass
-dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.a8b8g8r8_srgb_pack32.samples_2_resolve_level_2 Fail
-dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.r32_sint.samples_2 Fail/Pass
-dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.r8g8b8a8_unorm.samples_8_resolve_level_3 Fail
-dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_6.r32g32_uint.samples_4_baseLayer1 Fail/Pass
+dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.a8b8g8r8_srgb_pack32.samples_2_resolve_level_2 Pass
+dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.r32_sint.samples_2 Pass
+dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_3.r8g8b8a8_unorm.samples_8_resolve_level_3 Pass
+dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.layers_6.r32g32_uint.samples_4_baseLayer1 Pass
 dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.r16_unorm.samples_4_baseLayer1 Pass
 dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.r32_sint.samples_8 Pass
 dEQP-VK.renderpasses.renderpass1.suballocation.multisample_resolve.r8_unorm.samples_8_resolve_level_4 Pass
