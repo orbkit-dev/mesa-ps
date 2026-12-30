@@ -43,11 +43,27 @@ radv_console_ring_init(struct radv_console_ring *ring, void *map)
 }
 
 void
-radv_console_poll_init(struct radv_console_poll *poll, uint64_t abs_timeout_ns)
+radv_console_poll_init(struct radv_console_poll *poll, struct radv_console_ring *ring, uint64_t abs_timeout_ns)
 {
+   poll->ring = ring;
    poll->abs_timeout_ns = abs_timeout_ns;
    poll->next_report_ns = os_time_get_nano() + 5 * SECOND_NS;
    poll->reports = 0;
+}
+
+static void
+report_wait(struct radv_console_ring *ring, unsigned seconds)
+{
+   const uint64_t completed = radv_console_ring_completed(ring);
+   const uint64_t submitted = radv_console_ring_submitted(ring);
+
+   if (completed < submitted) {
+      mesa_logw("radv/console: the GPU has not finished submission %" PRIu64 " of %" PRIu64 ", waiting for %u s",
+                completed + 1, submitted, seconds);
+   } else {
+      mesa_logw("radv/console: the GPU is idle, but the program waits for work that nobody submitted, for %u s",
+                seconds);
+   }
 }
 
 bool
@@ -63,7 +79,7 @@ radv_console_poll_again(struct radv_console_poll *poll)
       poll->next_report_ns = now + 5 * SECOND_NS;
       /* Each line blocks on the console, so there must not be many. */
       if (poll->reports <= 12)
-         mesa_logw("radv/console: still waiting for the GPU after %u s", poll->reports * 5);
+         report_wait(poll->ring, poll->reports * 5);
    }
 
    radv_console_pause();
@@ -94,7 +110,7 @@ radv_console_ring_wait(struct radv_console_ring *ring, uint64_t number, uint64_t
    if (radv_console_ring_completed(ring) >= number)
       return true;
 
-   radv_console_poll_init(&poll, abs_timeout_ns);
+   radv_console_poll_init(&poll, ring, abs_timeout_ns);
    while (radv_console_poll_again(&poll)) {
       if (radv_console_ring_completed(ring) >= number)
          return true;

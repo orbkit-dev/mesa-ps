@@ -57,12 +57,13 @@ bool radv_console_ring_wait(struct radv_console_ring *ring, uint64_t number, uin
 
 /* Paces a loop that polls the GPU, and reports when it takes long. An endless wait stays endless, as Vulkan demands. */
 struct radv_console_poll {
+   struct radv_console_ring *ring;
    uint64_t abs_timeout_ns;
    uint64_t next_report_ns;
    unsigned reports;
 };
 
-void radv_console_poll_init(struct radv_console_poll *poll, uint64_t abs_timeout_ns);
+void radv_console_poll_init(struct radv_console_poll *poll, struct radv_console_ring *ring, uint64_t abs_timeout_ns);
 /* Pauses, and returns false at the timeout. */
 bool radv_console_poll_again(struct radv_console_poll *poll);
 

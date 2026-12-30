@@ -12,6 +12,7 @@
 #include "util/u_math.h"
 #include "util/u_memory.h"
 
+#include <inttypes.h>
 #include <string.h>
 
 struct radv_console_bo {
@@ -35,6 +36,23 @@ count_bo(struct radv_console_winsys *ws, const struct radeon_winsys_bo *bo, int 
       p_atomic_add(bo->vram_no_cpu_access ? &ws->usage->vram : &ws->usage->vram_vis, size);
    if (bo->initial_domain & RADEON_DOMAIN_GTT)
       p_atomic_add(&ws->usage->gtt, size);
+}
+
+/* A program that does not check for this often shows only a black screen. */
+static void
+report_no_memory(struct radv_console_winsys *ws, uint64_t size, bool addr32)
+{
+   static unsigned reports;
+
+   /* Each line blocks on the console, and some programs allocate until it fails on purpose. */
+   if (p_atomic_inc_return(&reports) > 8)
+      return;
+
+   const struct radv_console_arena *arena = &ws->memory->arena;
+   mesa_loge("radv/console: no room for a buffer of %" PRIu64 " KiB%s: %" PRIu64 " of %" PRIu64 " MiB are in use",
+             DIV_ROUND_UP(size, 1024), addr32 ? " with a 32-bit address" : "",
+             radv_console_memory_usage(ws->memory) / (1024 * 1024),
+             (arena->va_end - arena->va_start) / (1024 * 1024));
 }
 
 static VkResult
@@ -67,6 +85,8 @@ bo_create(struct radeon_winsys *rws, uint64_t size, unsigned alignment, enum rad
    };
    bo->range = radv_console_range_alloc(ws->memory, &request);
    if (!bo->range) {
+      if (!replay_address)
+         report_no_memory(ws, size, request.addr32);
       FREE(bo);
       return replay_address ? VK_ERROR_INVALID_OPAQUE_CAPTURE_ADDRESS : VK_ERROR_OUT_OF_DEVICE_MEMORY;
    }

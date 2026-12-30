@@ -97,7 +97,7 @@ sync_wait_many(struct vk_device *device, uint32_t wait_count, const struct vk_sy
    if (is_done(wait_count, waits, flags))
       return VK_SUCCESS;
 
-   radv_console_poll_init(&poll, abs_timeout_ns);
+   radv_console_poll_init(&poll, radv_console_get_ring(), abs_timeout_ns);
    while (radv_console_poll_again(&poll)) {
       if (is_done(wait_count, waits, flags))
          return VK_SUCCESS;
