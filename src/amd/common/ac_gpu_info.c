@@ -1111,7 +1111,8 @@ void ac_fill_bug_info(struct radeon_info *info)
 
    info->needs_tess_rings_always = info->family == CHIP_LIVERPOOL;
 
-   info->has_gs_ring_size_bug = info->family == CHIP_LIVERPOOL;
+   /* The PS4 ignores our values. Measured: the second shader engine always starts in the middle of 4 MiB. */
+   info->fixed_gs_ring_size = info->family == CHIP_LIVERPOOL ? 4 * 1024 * 1024 : 0;
 
    info->has_set_predication_bug = info->family == CHIP_LIVERPOOL;
 
@@ -2097,7 +2098,7 @@ void ac_print_gpu_info(FILE *f, const struct radeon_info *info, int fd)
    fprintf(f, "    has_cmask_bug = %i\n", info->has_cmask_bug);
    fprintf(f, "    has_3d_tiling_bug = %i\n", info->has_3d_tiling_bug);
    fprintf(f, "    needs_tess_rings_always = %i\n", info->needs_tess_rings_always);
-   fprintf(f, "    has_gs_ring_size_bug = %i\n", info->has_gs_ring_size_bug);
+   fprintf(f, "    fixed_gs_ring_size = %u\n", info->fixed_gs_ring_size);
    fprintf(f, "    has_set_predication_bug = %i\n", info->has_set_predication_bug);
    fprintf(f, "    has_draw_indirect_multi_bug = %i\n", info->has_draw_indirect_multi_bug);
 

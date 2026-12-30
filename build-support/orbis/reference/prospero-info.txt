@@ -59,7 +59,7 @@
     has_cmask_bug = 0
     has_3d_tiling_bug = 0
     needs_tess_rings_always = 0
-    has_gs_ring_size_bug = 0
+    fixed_gs_ring_size = 0
     has_set_predication_bug = 0
     has_draw_indirect_multi_bug = 0
     use_display_dcc_unaligned = 0

@@ -336,7 +336,7 @@ struct radeon_info {
    bool has_cmask_bug; /* colour targets with CMASK do not work */
    bool has_3d_tiling_bug; /* tiled 3D images do not work */
    bool needs_tess_rings_always; /* the ring registers keep values from other programs */
-   bool has_gs_ring_size_bug; /* legacy GS rings need twice the computed size, and are written past their end */
+   uint32_t fixed_gs_ring_size; /* size of each legacy GS ring if VGT_ESGS/GSVS_RING_SIZE have no effect, else 0 */
    bool has_set_predication_bug; /* SET_PREDICATION hangs the CP */
    bool has_draw_indirect_multi_bug; /* DRAW_(INDEX_)INDIRECT_MULTI hangs the CP */
 

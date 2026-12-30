@@ -708,9 +708,10 @@ radv_get_esgs_gsvs_ring_size(const struct radv_device *device, struct radv_shade
    esgs_ring_size = align(esgs_ring_size, alignment);
    gsvs_ring_size = align(gsvs_ring_size, alignment);
 
-   if (pdev->info.has_gs_ring_size_bug) {
-      esgs_ring_size *= 2;
-      gsvs_ring_size *= 2;
+   if (pdev->info.fixed_gs_ring_size) {
+      assert(min_esgs_ring_size <= pdev->info.fixed_gs_ring_size);
+      esgs_ring_size = pdev->info.fixed_gs_ring_size;
+      gsvs_ring_size = pdev->info.fixed_gs_ring_size;
    }
 
    if (pdev->info.gfx_level <= GFX8)
