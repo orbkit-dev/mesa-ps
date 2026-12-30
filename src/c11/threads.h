@@ -150,6 +150,10 @@ enum
 
 /*-------------------------- functions --------------------------*/
 
+#ifdef C11_THREADS_OWN_NAMES
+#include "threads_own_names.h"
+#endif
+
 void call_once(once_flag *, void (*)(void));
 int cnd_broadcast(cnd_t *);
 void cnd_destroy(cnd_t *);

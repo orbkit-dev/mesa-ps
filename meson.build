@@ -1787,6 +1787,9 @@ if cc.has_function('thrd_create', prefix: '#include <threads.h>')
     with_c11_threads = true
   endif
 endif
+if with_static_drivers
+  pre_args += '-DC11_THREADS_OWN_NAMES'
+endif
 
 if cc.has_header_symbol('errno.h', 'program_invocation_name',
                         args : '-D_GNU_SOURCE')
