@@ -18,11 +18,13 @@ GROUPS = [  # file under mustpass/main/vk-default, pattern, how many cases
     ("conditional-rendering.txt", r"", 80),
     ("draw.txt", r"\.renderpass\.indirect_draw\.", 80),
     ("geometry.txt", r"", 80),
+    ("glsl.txt", r"\.indexing\.tmp_array\.", 40),  # scratch memory
     ("image", r"\.(store|load_store)\..*3d", 40),
     ("memory.txt", r"\.(allocation|mapping)\.", 40),
     ("pipeline/monolithic", r"\.vertex_input\.", 120),
     ("pipeline/monolithic", r"\.(blend|depth|stencil|multisample)\.", 80),
     ("query-pool.txt", r"", 40),
+    ("ray-query.txt", r"\.(builtin|advanced|traverse|misc|acceleration_structures)\.", 80),
     ("renderpasses.txt", r"\.renderpass1\.|\.renderpass\.", 60),
     ("synchronization.txt", r"\.basic\.", 60),
     ("tessellation.txt", r"", 100),
