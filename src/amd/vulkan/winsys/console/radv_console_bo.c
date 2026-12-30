@@ -53,12 +53,16 @@ bo_create(struct radeon_winsys *rws, uint64_t size, unsigned alignment, enum rad
    if (!bo)
       return VK_ERROR_OUT_OF_HOST_MEMORY;
 
+   /* vkUpdateDescriptorSets copies descriptors out of their pool, and the CPU reads uncached memory very slowly. */
+   const enum radeon_bo_flag pool_flags = RADEON_FLAG_READ_ONLY | RADEON_FLAG_32BIT;
+   const bool is_descriptor_pool = priority == RADV_BO_PRIORITY_DESCRIPTOR && (flags & pool_flags) == pool_flags;
+
    const struct radv_console_range_request request = {
       .size = size,
       .alignment = size >= ws->info.pte_fragment_size ? MAX2(alignment, ws->info.pte_fragment_size) : alignment,
       .fixed_va = replay_address,
       .addr32 = flags & RADEON_FLAG_32BIT,
-      .uncached = domain & RADEON_DOMAIN_VRAM,
+      .uncached = (domain & RADEON_DOMAIN_VRAM) && !is_descriptor_pool,
       .pad_page = flags & RADEON_FLAG_VM_PAD_1PAGE,
    };
    bo->range = radv_console_range_alloc(ws->memory, &request);
