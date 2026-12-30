@@ -219,36 +219,6 @@ libradv_files = files(
   'radv_winsys_info.h',
 )
 
-if with_platform_console
-  radv_console_memory_files = files(
-    'winsys/console/radv_console_memory.c',
-    'winsys/console/radv_console_memory.h',
-    'winsys/console/radv_console_platform.h',
-  )
-  radv_console_submit_files = radv_console_memory_files + files(
-    'winsys/console/radv_console_cs.c',
-    'winsys/console/radv_console_ring.c',
-    'winsys/console/radv_console_ring.h',
-    'winsys/console/radv_console_sync.c',
-  )
-  libradv_files += radv_console_submit_files + files(
-    'winsys/console/radv_console_' + console_name + '.c',
-    'winsys/console/radv_console_bo.c',
-    'winsys/console/radv_console_winsys.c',
-    'winsys/console/radv_console_winsys.h',
-  )
-  if console_name != 'host'
-    libradv_files += files('winsys/console/radv_console_direct_memory.c')
-  endif
-  # A computer can stand in for each console's GPU.
-  if console_name != 'prospero'
-    libradv_files += files('winsys/console/orbis_tile_tables.h', 'winsys/console/radv_console_orbis_gpu.c')
-  endif
-  if console_name != 'orbis'
-    libradv_files += files('winsys/console/radv_console_prospero_gpu.c')
-  endif
-endif
-
 if system_has_kms_drm
   libradv_files += files(
     'winsys/amdgpu/radv_amdgpu_bo.c',
@@ -305,6 +275,10 @@ endif
 radv_u_trace = get_option('radv-u_trace')
 if radv_u_trace
   radv_flags += '-DRADV_U_TRACE=1'
+endif
+
+if with_platform_console
+  subdir('winsys/console')
 endif
 
 radv_link_with = [libamd_common, libamd_common_llvm, libamdgpu_addrlib]
@@ -364,28 +338,6 @@ if with_symbols_check and not with_static_drivers
 endif
 
 icd_file_name = libname_prefix + 'vulkan_radeon.' + libname_suffix
-
-if with_tests and with_platform_console and console_name == 'host'
-  foreach name, sources : {'memory' : radv_console_memory_files, 'submit' : radv_console_submit_files}
-    test(
-      'radv_console_' + name + '_test',
-      executable(
-        'radv_console_' + name + '_test',
-        [sources, files('winsys/console/tests/radv_console_' + name + '_test.c')],
-        include_directories : [
-          inc_include, inc_src, inc_amd, inc_amd_common, include_directories('.', 'winsys/console'),
-        ],
-        link_with : [libamd_common],
-        dependencies : [
-          dep_thread, dep_m, idep_mesautil, idep_nir, idep_vulkan_util, idep_vulkan_runtime,
-          idep_amd_generated_headers,
-        ],
-        c_args : radv_flags,
-      ),
-      suite : ['amd'],
-    )
-  endforeach
-endif
 
 icd_command = [
   prog_python, '@INPUT0@',

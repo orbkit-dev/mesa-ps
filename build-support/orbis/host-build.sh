@@ -183,8 +183,8 @@ probe present "${BIN}/presentprobe" &
 probe create-destroy "${BIN}/presentprobe" --create-destroy 8 --images 3 &
 probe acquire-timeout "${BIN}/presentprobe" --acquire-timeout &
 NAMES+=(console-memory console-submit)
-probe console-memory "${BUILD}/src/amd/vulkan/radv_console_memory_test" &
-probe console-submit "${BUILD}/src/amd/vulkan/radv_console_submit_test" &
+probe console-memory "${BUILD}/src/amd/vulkan/winsys/console/radv_console_memory_test" &
+probe console-submit "${BUILD}/src/amd/vulkan/winsys/console/radv_console_submit_test" &
 wait
 
 for c in draw dispatch indirect-draw indirect-dispatch geometry tessellation conditional image3d meta; do
