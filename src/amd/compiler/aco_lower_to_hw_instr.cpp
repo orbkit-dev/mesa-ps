@@ -2268,9 +2268,11 @@ void
 hw_init_scratch(Builder& bld, Definition def, Operand scratch_addr, Operand scratch_offset)
 {
    /* Since we know what the high 16 bits of scratch_hi is, we can set all the high 16
-    * bits in the same instruction that we add the carry.
+    * bits in the same instruction that we add the carry. They are the same for every buffer:
+    * 0xffff on Linux, 0 where the driver's addresses are in the low half of the address space.
     */
-   Operand hi_add = Operand::c32(0xffff0000 - S_008F04_SWIZZLE_ENABLE_GFX6(1));
+   const uint32_t va_hi16 = bld.program->dev.address32_hi & 0xffff0000;
+   Operand hi_add = Operand::c32(va_hi16 - S_008F04_SWIZZLE_ENABLE_GFX6(1));
    Operand scratch_addr_lo(scratch_addr.physReg(), s1);
    Operand scratch_addr_hi(scratch_addr_lo.physReg().advance(4), s1);
 

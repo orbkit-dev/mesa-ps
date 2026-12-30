@@ -108,6 +108,7 @@ init_program(Program* program, Stage stage, const struct aco_shader_info* info,
    }
 
    program->dev.scratch_alloc_granule = program->gfx_level >= GFX11 ? 256 : 1024;
+   program->dev.address32_hi = options->address32_hi;
 
    /* XNACK replay can be used for demand paging and page migration.
     * This is only relevant to GPGPU programming with unified shared memory.

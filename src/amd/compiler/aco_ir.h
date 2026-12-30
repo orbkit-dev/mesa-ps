@@ -2317,6 +2317,9 @@ struct DeviceInfo {
    uint32_t buf_offset_max;
    /* Note that GFX6/7 ignore the low 2 bits and this is only for positive offsets. */
    uint32_t smem_offset_max;
+
+   /* The high half of every address in the 32-bit address window. */
+   uint32_t address32_hi;
 };
 
 enum class CompilationProgress {
