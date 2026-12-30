@@ -9,6 +9,7 @@
 
 #include "util/log.h"
 #include "util/u_atomic.h"
+#include "util/u_math.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -32,16 +33,19 @@ radv_console_describe_gpu(uint64_t va_start, uint64_t va_end, struct radv_consol
 bool
 radv_console_arena_create(uint64_t private_size, struct radv_console_arena *arena)
 {
-   void *map = mmap(NULL, private_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-   if (map == MAP_FAILED)
+   /* Fixed addresses, so that command streams can be compared. Only granted ranges have memory. As on the consoles, a
+    * shader can reach the private part with a 32-bit address. The tests need too little memory to get near it.
+    */
+   const uint64_t private_va = (1ull << 32) - align64(private_size, 2ull * 1024 * 1024);
+
+   if (!radv_console_grant(private_va, private_size))
       return false;
 
-   /* Fixed addresses, so that command streams can be compared. Only granted ranges have memory. */
    *arena = (struct radv_console_arena){0};
    arena->va_start = 2ull * 1024 * 1024;
    arena->va_end = 16ull * 1024 * 1024 * 1024;
    arena->page_size = getpagesize();
-   arena->private_map = map;
+   arena->private_map = (void *)(uintptr_t)private_va;
    arena->private_size = private_size;
    return true;
 }
