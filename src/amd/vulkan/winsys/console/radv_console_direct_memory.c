@@ -8,7 +8,6 @@
 #include "radv_console_platform.h"
 
 #include "util/log.h"
-#include "util/macros.h"
 #include "util/u_math.h"
 
 #include <inttypes.h>
@@ -20,12 +19,17 @@
 
 #define CACHED   0xc
 #define UNCACHED 0x3
+
+/* A program can have 12 GiB. One 4 GiB window has to hold the arena, and other mappings share that window. */
+#define LARGEST_ARENA_MIB 3072
 #else
 #include <orbis/libkernel.h>
 
 /* Two buses reach the memory: ONION is coherent with the CPU's caches, GARLIC bypasses them. */
 #define CACHED   ORBIS_KERNEL_WB_ONION
 #define UNCACHED ORBIS_KERNEL_WC_GARLIC
+
+#define LARGEST_ARENA_MIB 1024
 #endif
 
 /* The CPU and the GPU both read and write. */
@@ -74,12 +78,11 @@ bool
 radv_console_direct_memory_create(uint64_t private_size, struct radv_console_arena *arena)
 {
    /* The kernel commits the memory at once, and a request that was too large has frozen the console. */
-   static const uint64_t sizes_mib[] = {1024, 512, 256, 128};
    uint64_t size = 0;
 
-   for (unsigned i = 0; i < ARRAY_SIZE(sizes_mib) && !size; i++) {
-      if (map_arena(sizes_mib[i] * 1024 * 1024))
-         size = sizes_mib[i] * 1024 * 1024;
+   for (uint64_t mib = LARGEST_ARENA_MIB; mib >= 128 && !size; mib /= 2) {
+      if (map_arena(mib * 1024 * 1024))
+         size = mib * 1024 * 1024;
    }
    if (!size) {
       mesa_loge("radv/console: no direct memory for the GPU");
