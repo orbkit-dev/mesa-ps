@@ -35,6 +35,7 @@ radv_console_ring_init(struct radv_console_ring *ring, void *map)
    simple_mtx_init(&ring->mutex, mtx_plain);
    ring->fence = map;
    ring->drain_fence = ring->fence + 16; /* in a cache line of its own */
+   ring->streamout_state = memset((char *)map + 128, 0, 64);
    ring->staging = (uint32_t *)((char *)map + RADV_CONSOLE_FENCE_BYTES);
    ring->dump = debug_get_bool_option("RADV_CONSOLE_DUMP_STREAMS", false);
    *ring->fence = 0;

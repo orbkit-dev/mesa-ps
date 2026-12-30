@@ -26,6 +26,7 @@
 struct radv_console_ring {
    volatile uint32_t *fence;       /* the number of the last submission that finished */
    volatile uint32_t *drain_fence; /* GFX7 writes this one first; never read */
+   void *streamout_state;          /* only for the GPU. The numbers in it go on for as long as the process lives. */
    uint32_t *staging;
    enum amd_gfx_level gfx_level;   /* set before the first submission */
    bool dump;

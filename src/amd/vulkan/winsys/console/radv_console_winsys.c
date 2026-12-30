@@ -134,6 +134,9 @@ radv_console_winsys_query_info(const BITSET_WORD *debug_flags, struct radeon_win
       info->base.tess_factor_ring_va = arena->tess_factor_va;
    }
 
+   if (info->base.compiler_info.needs_ngg_gs)
+      info->base.ngg_streamout_state_va = (uintptr_t)process.ring.streamout_state;
+
    simple_mtx_lock(&process.mutex);
    if (!process.ring.gfx_level) {
       process.ring.gfx_level = info->base.gfx_level;
