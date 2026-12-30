@@ -50,7 +50,7 @@ We also run 1268 selected cases of Khronos' Vulkan test suite on both consoles. 
 
 | | Pass | Fail | Not supported |
 |---|---|---|---|
-| PS4 | 975 | 5 | 287 |
+| PS4 | 979 | 1 | 287 |
 | PS5 | 1046 | 29 | 193 |
 
 One more PS4 case passes with a quality warning. The result of every case is in
@@ -76,7 +76,7 @@ changes that matter most:
 | No `FLAT` instructions, no CMASK, linear 3D images | Each of these hangs the PS4's GPU |
 | Conditional rendering without `SET_PREDICATION` | The packet hangs the PS4's command processor |
 | Vertex data is read with natural alignment | The PS4 reads wrong data otherwise |
-| Larger geometry shader rings | The PS4 writes past rings of the usual size |
+| Geometry shader rings of 4 MiB | The PS4 ignores the size that the driver sets |
 | Geometry shaders always use NGG | The PS5's GPU needs it |
 | Shader cache with plain files | The default cache could not set the size of its index file |
 | zink draws to a headless surface | A console has a display but no window system |
