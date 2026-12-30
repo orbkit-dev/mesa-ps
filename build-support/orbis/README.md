@@ -29,7 +29,7 @@ installs them with their headers and package files.
 It needs x86_64 Linux and nix. It fails when a probe exits with an error, takes too long or writes `FAILED`.
 
 The programs run twice, on the PS4's GPU and on the PS5's. `RADV_CONSOLE_GPU=prospero` selects the PS5's in a program of
-your own. Mesa has no PS5, so its GPU is described as the BC-250's `CHIP_GFX1013`, and no console has confirmed that yet.
+your own. Mesa has no PS5, so its GPU is described as the BC-250's `CHIP_GFX1013`. The CTS below ran on a PS5 with it.
 
 `reference/` has the command streams and shaders of nine small programs, and `radeon_info`. A change to the driver that
 moves them must say why. Buffer contents, descriptors among them, are not recorded.
@@ -39,4 +39,8 @@ On a machine with a GPU, `streamprobe --verify <case>` also checks what was draw
 ## Checking on the console
 
 `tools/cts-cases.py` chooses the cases of the Vulkan CTS that `reference/cts-cases.txt` lists. `tools/ctsref.py`
-compares a run with `reference/cts-ps4.txt` by the names of the tests: equal totals have hidden different failures.
+compares a run with `reference/cts-ps4.txt` or `reference/cts-ps5.txt` by the names of the tests: equal totals have
+hidden different failures.
+
+On the PS5, `deqp-vk` must not flush its log after every XML element. The console throttles many small file writes, and
+a run of 25 seconds then takes 20 minutes.
