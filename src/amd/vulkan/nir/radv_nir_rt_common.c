@@ -411,9 +411,12 @@ build_node_to_addr(const struct radv_compiler_info *compiler_info, nir_builder *
 {
    nir_def *addr = skip_type_and ? node : nir_iand_imm(b, node, ~7ull);
    addr = nir_ishl_imm(b, addr, 3);
-   /* Assumes everything is in the top half of address space, which is true in
-    * GFX9+ for now. */
-   return compiler_info->ac->gfx_level >= GFX9 ? nir_ior_imm(b, addr, 0xffffull << 48) : addr;
+   /* A node pointer has no room for the high 16 bits of the address. They are the same for every
+    * buffer: 0xffff on Linux with GFX9+, 0 where the addresses are in the low half of the address
+    * space.
+    */
+   const uint64_t va_hi16 = (uint64_t)(compiler_info->hw.address32_hi & 0xffff0000) << 32;
+   return compiler_info->ac->gfx_level >= GFX9 ? nir_ior_imm(b, addr, va_hi16) : addr;
 }
 
 nir_def *
