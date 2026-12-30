@@ -604,6 +604,15 @@ radv_is_streamout_enabled(struct radv_cmd_buffer *cmd_buffer)
    return (so->streamout_enabled || cmd_buffer->state.active_prims_gen_queries) && !so->suspended;
 }
 
+/* Without the primitives generated query, which needs no streamout with NGG. */
+ALWAYS_INLINE static bool
+radv_is_ngg_streamout_enabled(struct radv_cmd_buffer *cmd_buffer)
+{
+   struct radv_streamout_state *so = &cmd_buffer->state.streamout;
+
+   return so->streamout_enabled && !so->suspended;
+}
+
 ALWAYS_INLINE static unsigned
 vk_to_bind_point(VkPipelineBindPoint bind_point)
 {

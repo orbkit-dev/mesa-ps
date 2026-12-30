@@ -9,6 +9,7 @@
 
 #include "radv_meta_nir.h"
 #include "nir/nir_format_convert.h"
+#include "ac_nir.h"
 #include "ac_nir_surface.h"
 #include "ac_surface.h"
 #include "nir_builder.h"
@@ -50,6 +51,24 @@ radv_meta_nir_build_vs_generate_vertices(bool layered)
 
       nir_store_var(&b, v_layer, nir_load_instance_id(&b), 0x1);
    }
+
+   return b.shader;
+}
+
+/* Writes the number of the next streamout workgroup to the address in the push constants. Only for one workgroup. */
+nir_shader *
+radv_meta_nir_build_streamout_ordered_id_vs(void)
+{
+   nir_builder b = radv_meta_nir_init_shader(MESA_SHADER_VERTEX, "meta_streamout_ordered_id_vs");
+
+   nir_variable *position = nir_variable_create(b.shader, nir_var_shader_out, glsl_vec4_type(), "gl_Position");
+   position->data.location = VARYING_SLOT_POS;
+   nir_store_var(&b, position, nir_imm_vec4(&b, 0.0, 0.0, 0.0, 1.0), 0xf);
+
+   nir_def *state = nir_load_push_constant(&b, 1, 64, nir_imm_int(&b, 0), .range = 8);
+   nir_def *next = nir_iadd_imm(&b, nir_load_ordered_id_amd(&b), 1);
+   nir_store_global(&b, nir_iand_imm(&b, next, AC_NGG_LAST_ORDERED_ID_GFX10), state,
+                    .access = ACCESS_COHERENT | ACCESS_VOLATILE);
 
    return b.shader;
 }

@@ -7431,13 +7431,14 @@ radv_emit_streamout_state(struct radv_cmd_buffer *cmd_buffer)
    const uint32_t streamout_state_offset = radv_get_user_sgpr_loc(last_vgt_shader, AC_UD_STREAMOUT_STATE);
    struct radv_streamout_state *so = &cmd_buffer->state.streamout;
 
-   assert(pdev->info.gfx_level >= GFX12);
-
    if (!streamout_state_offset)
       return;
 
    radeon_begin(cmd_buffer->cs);
-   gfx12_push_32bit_pointer(streamout_state_offset, so->state_va, &pdev->info);
+   if (pdev->info.gfx_level >= GFX12)
+      gfx12_push_32bit_pointer(streamout_state_offset, so->state_va, &pdev->info);
+   else
+      radeon_emit_32bit_pointer(streamout_state_offset, pdev->info.ngg_streamout_state_va, &pdev->info);
    radeon_end();
 }
 
@@ -7447,6 +7448,7 @@ radv_flush_streamout_descriptors(struct radv_cmd_buffer *cmd_buffer)
    struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
    const struct radv_physical_device *pdev = radv_device_physical(device);
    struct radv_streamout_state *so = &cmd_buffer->state.streamout;
+   const bool last_vgt_is_ngg = cmd_buffer->state.last_vgt_shader && cmd_buffer->state.last_vgt_shader->info.is_ngg;
    unsigned so_offset;
    uint64_t desc_va;
    void *so_ptr;
@@ -7476,6 +7478,8 @@ radv_flush_streamout_descriptors(struct radv_cmd_buffer *cmd_buffer)
              * and also acts as a disable bit when it's 0.
              */
             size = radv_is_streamout_enabled(cmd_buffer) ? so->bindings[i].size : 0;
+         } else if (last_vgt_is_ngg) {
+            size = radv_is_ngg_streamout_enabled(cmd_buffer) ? so->bindings[i].size : 0;
          }
       }
 
@@ -7488,7 +7492,7 @@ radv_flush_streamout_descriptors(struct radv_cmd_buffer *cmd_buffer)
 
    radv_emit_streamout_buffers(cmd_buffer, desc_va);
 
-   if (pdev->info.gfx_level >= GFX12)
+   if (pdev->info.gfx_level >= GFX12 || (pdev->info.gfx_level < GFX11 && last_vgt_is_ngg))
       radv_emit_streamout_state(cmd_buffer);
 }
 
@@ -13162,7 +13166,7 @@ radv_get_ngg_state_query(struct radv_cmd_buffer *cmd_buffer)
    if (cmd_buffer->state.active_emulated_prims_gen_queries)
       shader_query_state |= radv_shader_query_prim_gen;
 
-   if (cmd_buffer->state.active_emulated_prims_xfb_queries && radv_is_streamout_enabled(cmd_buffer))
+   if (cmd_buffer->state.active_emulated_prims_xfb_queries && radv_is_ngg_streamout_enabled(cmd_buffer))
       shader_query_state |= radv_shader_query_prim_xfb | radv_shader_query_prim_gen;
 
    return shader_query_state;
@@ -13578,7 +13582,7 @@ radv_emit_streamout_enable_state(struct radv_cmd_buffer *cmd_buffer)
 
    radeon_begin(cmd_buffer->cs);
 
-   if (streamout_enabled && cmd_buffer->state.last_vgt_shader) {
+   if (streamout_enabled && cmd_buffer->state.last_vgt_shader && !cmd_buffer->state.last_vgt_shader->info.is_ngg) {
       const struct radv_shader_info *info = &cmd_buffer->state.last_vgt_shader->info;
 
       enabled_stream_buffers_mask = info->so.enabled_stream_buffers_mask;
@@ -17399,6 +17403,9 @@ radv_set_streamout_enable(struct radv_cmd_buffer *cmd_buffer, bool enable)
    } else {
       if (old_streamout_enabled != radv_is_streamout_enabled(cmd_buffer) || old_hw_enabled_mask != so->hw_enabled_mask)
          cmd_buffer->state.dirty |= RADV_CMD_DIRTY_STREAMOUT_ENABLE;
+
+      if (pdev->info.compiler_info.needs_ngg_gs)
+         cmd_buffer->state.dirty |= RADV_CMD_DIRTY_SHADER_QUERY | RADV_CMD_DIRTY_STREAMOUT_BUFFER;
    }
 }
 
@@ -17504,6 +17511,7 @@ radv_CmdBeginTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t first
    const enum amd_ip_type ring = radv_queue_family_to_ring(pdev, cmd_buffer->qf);
    struct radv_streamout_state *so = &cmd_buffer->state.streamout;
    struct radv_cmd_stream *cs = cmd_buffer->cs;
+   const bool needs_ngg_gs = pdev->info.compiler_info.needs_ngg_gs;
 
    assert(firstCounterRange + counterRangeCount <= MAX_SO_BUFFERS);
 
@@ -17519,9 +17527,15 @@ radv_CmdBeginTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t first
       }
    } else if (pdev->info.gfx_level < GFX11) {
       radv_flush_vgt_streamout(cmd_buffer);
+
+      if (needs_ngg_gs) {
+         /* Every use shares one state, so the last one must have finished. */
+         cmd_buffer->state.flush_bits |= AC_BARRIER_SYNC_VS;
+         radv_emit_cache_flush(cmd_buffer, false);
+      }
    }
 
-   ASSERTED unsigned cdw_max = radeon_check_space(device->ws, cs->b, MAX_SO_BUFFERS * 10);
+   ASSERTED unsigned cdw_max = radeon_check_space(device->ws, cs->b, MAX_SO_BUFFERS * 16);
 
    u_foreach_bit (i, so->enabled_mask) {
       int32_t counter_buffer_idx = i - firstCounterRange;
@@ -17579,6 +17593,18 @@ radv_CmdBeginTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t first
          }
 
          radeon_end();
+
+         /* A geometry shader uses NGG and takes the offset from memory. */
+         if (needs_ngg_gs) {
+            const uint64_t offset_va = pdev->info.ngg_streamout_state_va + i * 8 + 4;
+
+            if (append) {
+               ac_emit_cp_copy_data(cs->b, COPY_DATA_SRC_MEM, COPY_DATA_DST_MEM, va, offset_va,
+                                    AC_CP_COPY_DATA_WR_CONFIRM, false);
+            } else {
+               ac_emit_cp_write_data_imm(cs->b, V_371_MICRO_ENGINE, offset_va, 0);
+            }
+         }
       }
    }
 
@@ -17633,6 +17659,7 @@ radv_CmdEndTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t firstCo
    const struct radv_physical_device *pdev = radv_device_physical(device);
    struct radv_streamout_state *so = &cmd_buffer->state.streamout;
    struct radv_cmd_stream *cs = cmd_buffer->cs;
+   const bool used_ngg = cmd_buffer->state.last_vgt_shader && cmd_buffer->state.last_vgt_shader->info.is_ngg;
    bool needs_pfp_sync_me = false;
 
    assert(firstCounterRange + counterRangeCount <= MAX_SO_BUFFERS);
@@ -17648,6 +17675,11 @@ radv_CmdEndTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t firstCo
       radv_emit_cache_flush(cmd_buffer, false);
    } else {
       radv_flush_vgt_streamout(cmd_buffer);
+
+      if (used_ngg) {
+         cmd_buffer->state.flush_bits |= AC_BARRIER_SYNC_VS;
+         radv_emit_cache_flush(cmd_buffer, false);
+      }
    }
 
    ASSERTED unsigned cdw_max = radeon_check_space(device->ws, cs->b, MAX_SO_BUFFERS * 12);
@@ -17675,9 +17707,14 @@ radv_CmdEndTransformFeedback2EXT(VkCommandBuffer commandBuffer, uint32_t firstCo
                                  false);
          }
       } else {
+         if (append && used_ngg) {
+            ac_emit_cp_copy_data(cs->b, COPY_DATA_SRC_MEM, COPY_DATA_DST_MEM,
+                                 pdev->info.ngg_streamout_state_va + i * 8 + 4, va, AC_CP_COPY_DATA_WR_CONFIRM, false);
+         }
+
          radeon_begin(cs);
 
-         if (append) {
+         if (append && !used_ngg) {
             radeon_emit(PKT3(PKT3_STRMOUT_BUFFER_UPDATE, 4, 0));
             radeon_emit(STRMOUT_SELECT_BUFFER(i) | STRMOUT_DATA_TYPE(1) | /* offset in bytes */
                         STRMOUT_OFFSET_SOURCE(STRMOUT_OFFSET_NONE) | STRMOUT_STORE_BUFFER_FILLED_SIZE); /* control */

@@ -93,6 +93,7 @@ libradv_files = files(
   'meta/radv_meta_resolve.c',
   'meta/radv_meta_resolve_cs.c',
   'meta/radv_meta_resolve_fs.c',
+  'meta/radv_meta_streamout.c',
   'nir/radv_meta_nir.c',
   'nir/radv_meta_nir.h',
   'nir/radv_nir.h',

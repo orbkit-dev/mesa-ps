@@ -1872,11 +1872,6 @@ radv_fill_shader_info_ngg(const struct radv_compiler_info *compiler_info, struct
 
    const bool needs_ngg_gs = compiler_info->ac->needs_ngg_gs && active_nir_stages & VK_SHADER_STAGE_GEOMETRY_BIT;
 
-   if (needs_ngg_gs && stages[MESA_SHADER_GEOMETRY].nir->xfb_info) {
-      mesa_logw_once("radv: transform feedback after a geometry shader captures nothing on this GPU");
-      stages[MESA_SHADER_GEOMETRY].nir->xfb_info = NULL;
-   }
-
    if (compiler_info->ac->gfx_level >= GFX11 || needs_ngg_gs) {
       if (stages[MESA_SHADER_GEOMETRY].nir)
          stages[MESA_SHADER_GEOMETRY].info.is_ngg = true;

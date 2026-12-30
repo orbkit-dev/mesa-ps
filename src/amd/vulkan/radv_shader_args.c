@@ -189,7 +189,7 @@ declare_global_input_sgprs(struct radv_shader_args_state *state, const enum amd_
    if (needs_streamout_buffers) {
       RADV_ADD_UD_ARG(state, 1, AC_ARG_CONST_ADDR, streamout_buffers, AC_UD_STREAMOUT_BUFFERS);
 
-      if (gfx_level >= GFX12)
+      if (gfx_level >= GFX12 || (gfx_level < GFX11 && info->is_ngg))
          RADV_ADD_UD_ARG(state, 1, AC_ARG_CONST_ADDR, streamout_state, AC_UD_STREAMOUT_STATE);
    }
 }
@@ -545,7 +545,7 @@ declare_unmerged_vs_tes_gs_args(struct radv_shader_args_state *state, const enum
    ac_add_preserved(&state->args->ac, &state->args->ac.dynamic_descriptors);
    ac_add_preserved(&state->args->ac, &state->args->ac.dynamic_descriptors_offset_addr);
    ac_add_preserved(&state->args->ac, &state->args->streamout_buffers);
-   if (gfx_level >= GFX12)
+   if (gfx_level >= GFX12 || (gfx_level < GFX11 && info->is_ngg))
       ac_add_preserved(&state->args->ac, &state->args->streamout_state);
    ac_add_preserved(&state->args->ac, &state->args->ac.view_index);
    ac_add_preserved(&state->args->ac, &state->args->ac.tcs_offchip_layout);

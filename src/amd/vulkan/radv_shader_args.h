@@ -108,7 +108,7 @@ struct radv_shader_args {
 
    /* Streamout */
    struct ac_arg streamout_buffers;
-   struct ac_arg streamout_state; /* GFX12+ */
+   struct ac_arg streamout_state; /* GFX12+, and NGG on GFX10 */
 
    /* Task */
    struct ac_arg task_state;

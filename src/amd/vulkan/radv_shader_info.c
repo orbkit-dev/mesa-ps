@@ -226,6 +226,9 @@ gather_intrinsic_info(const nir_shader *nir, const nir_intrinsic_instr *instr, s
                       bool consider_force_vrs)
 {
    switch (instr->intrinsic) {
+   case nir_intrinsic_load_ordered_id_amd:
+      info->ngg_wave_id_en = info->is_ngg;
+      break;
    case nir_intrinsic_load_barycentric_sample:
    case nir_intrinsic_load_barycentric_pixel:
    case nir_intrinsic_load_barycentric_centroid:
@@ -1090,7 +1093,7 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const 
    if (nir->info.stage == MESA_SHADER_VERTEX || nir->info.stage == MESA_SHADER_TESS_EVAL ||
        nir->info.stage == MESA_SHADER_GEOMETRY) {
       gather_xfb_info(nir, info);
-      info->ngg_wave_id_en = info->is_ngg && info->so.enabled_stream_buffers_mask;
+      info->ngg_wave_id_en |= info->is_ngg && info->so.enabled_stream_buffers_mask;
    }
 
    if (nir->info.stage == MESA_SHADER_VERTEX || nir->info.stage == MESA_SHADER_TESS_EVAL ||

@@ -763,12 +763,34 @@ radv_copy_pipeline_stat_query_result(struct radv_cmd_buffer *cmd_buffer, struct 
 /**
  * Transform feedback query
  */
+#define RADV_TFB_STRIDE     32
+#define RADV_TFB_STRIDE_EMU (RADV_TFB_STRIDE * 2) /* the counters of the legacy path, then those of NGG */
+
+/* Returns the number of written primitives and the number of primitives that needed storage. */
+static nir_def *
+load_tfb_query_counters(nir_builder *b, nir_def *va, nir_def **available)
+{
+   nir_def *begin = nir_load_global(b, 4, 32, va, .align_mul = 32);
+   nir_def *end = nir_load_global(b, 4, 32, nir_iadd_imm(b, va, 16), .align_mul = 16);
+   nir_def *avail = nir_iand(b, nir_iand(b, nir_channel(b, begin, 1), nir_channel(b, begin, 3)),
+                             nir_iand(b, nir_channel(b, end, 1), nir_channel(b, end, 3)));
+
+   *available = nir_test_mask(b, avail, 0x80000000);
+
+   nir_def *needed = nir_isub(b, nir_pack_64_2x32(b, nir_channels(b, end, 0x3)),
+                              nir_pack_64_2x32(b, nir_channels(b, begin, 0x3)));
+   nir_def *written = nir_isub(b, nir_pack_64_2x32(b, nir_channels(b, end, 0xc)),
+                               nir_pack_64_2x32(b, nir_channels(b, begin, 0xc)));
+
+   return nir_vec2(b, written, needed);
+}
+
 static nir_shader *
 build_tfb_query_shader()
 {
    /* the shader this builds is roughly
     *
-    * uint32_t src_stride = 32;
+    * uint32_t src_stride = uses_emulated_queries ? 64 : 32;
     *
     * location(binding = 0) buffer dst_buf;
     * location(binding = 1) buffer src_buf;
@@ -783,9 +805,15 @@ build_tfb_query_shader()
     *			 (src_data[1] >> 32) &
     *			 (src_data[2] >> 32) &
     *			 (src_data[3] >> 32);
+    *	if (uses_emulated_queries)
+    *		avail &= the same of src_data[4..7];
     *	if (avail & 0x80000000) {
     *		result[0] = src_data[3] - src_data[1];
     *		result[1] = src_data[2] - src_data[0];
+    *		if (uses_emulated_queries) {
+    *			result[0] += src_data[7] - src_data[5];
+    *			result[1] += src_data[6] - src_data[4];
+    *		}
     *		available = true;
     *	}
     * 	uint32_t result_size = flags & VK_QUERY_RESULT_64_BIT ? 16 : 8;
@@ -821,40 +849,37 @@ build_tfb_query_shader()
    /* Compute global ID. */
    nir_def *global_id = radv_meta_nir_get_global_ids(&b, 1);
 
+   /* Determine if the query pool uses emulated queries for NGG. */
+   nir_def *uses_emulated_queries = nir_i2b(&b, nir_load_push_constant(&b, 1, 32, nir_imm_int(&b, 32), .range = 36));
+
    /* Compute src/dst strides. */
-   nir_def *input_stride = nir_imm_int(&b, 32);
+   nir_def *input_stride =
+      nir_bcsel(&b, uses_emulated_queries, nir_imm_int(&b, RADV_TFB_STRIDE_EMU), nir_imm_int(&b, RADV_TFB_STRIDE));
    nir_def *input_base = nir_imul(&b, input_stride, global_id);
    nir_def *output_stride = nir_load_push_constant(&b, 1, 32, nir_imm_int(&b, 20), .range = 24);
    nir_def *output_base = nir_imul(&b, output_stride, global_id);
 
-   /* Load data from the query pool. */
-   nir_def *load1 = nir_load_global(&b, 4, 32, nir_iadd(&b, src_va, nir_u2u64(&b, input_base)), .align_mul = 32);
-   nir_def *load2 = nir_load_global(&b, 4, 32, nir_iadd(&b, src_va, nir_u2u64(&b, nir_iadd_imm(&b, input_base, 16))),
-                                    .align_mul = 16);
+   /* Load the first block of counters. */
+   nir_def *block_va = nir_iadd(&b, src_va, nir_u2u64(&b, input_base));
+   nir_def *block_available;
+   nir_def *block_result = load_tfb_query_counters(&b, block_va, &block_available);
 
-   /* Check if result is available. */
-   nir_def *avails[2];
-   avails[0] = nir_iand(&b, nir_channel(&b, load1, 1), nir_channel(&b, load1, 3));
-   avails[1] = nir_iand(&b, nir_channel(&b, load2, 1), nir_channel(&b, load2, 3));
-   nir_def *result_is_available = nir_test_mask(&b, nir_iand(&b, avails[0], avails[1]), 0x80000000);
+   nir_store_var(&b, result, block_result, 0x3);
+   nir_store_var(&b, available, block_available, 0x1);
+
+   nir_push_if(&b, uses_emulated_queries);
+   {
+      block_va = nir_iadd_imm(&b, block_va, RADV_TFB_STRIDE);
+      block_result = load_tfb_query_counters(&b, block_va, &block_available);
+
+      nir_store_var(&b, result, nir_iadd(&b, nir_load_var(&b, result), block_result), 0x3);
+      nir_store_var(&b, available, nir_iand(&b, nir_load_var(&b, available), block_available), 0x1);
+   }
+   nir_pop_if(&b, NULL);
 
    /* Only compute result if available. */
-   nir_push_if(&b, result_is_available);
-
-   /* Pack values. */
-   nir_def *packed64[4];
-   packed64[0] = nir_pack_64_2x32(&b, nir_trim_vector(&b, load1, 2));
-   packed64[1] = nir_pack_64_2x32(&b, nir_vec2(&b, nir_channel(&b, load1, 2), nir_channel(&b, load1, 3)));
-   packed64[2] = nir_pack_64_2x32(&b, nir_trim_vector(&b, load2, 2));
-   packed64[3] = nir_pack_64_2x32(&b, nir_vec2(&b, nir_channel(&b, load2, 2), nir_channel(&b, load2, 3)));
-
-   /* Compute result. */
-   nir_def *num_primitive_written = nir_isub(&b, packed64[3], packed64[1]);
-   nir_def *primitive_storage_needed = nir_isub(&b, packed64[2], packed64[0]);
-
-   nir_store_var(&b, result, nir_vec2(&b, num_primitive_written, primitive_storage_needed), 0x3);
-   nir_store_var(&b, available, nir_imm_true(&b), 0x1);
-
+   nir_push_if(&b, nir_inot(&b, nir_load_var(&b, available)));
+   nir_store_var(&b, result, nir_replicate(&b, nir_imm_int64(&b, 0), 2), 0x3);
    nir_pop_if(&b, NULL);
 
    /* Determine if result is 64 or 32 bit. */
@@ -919,7 +944,7 @@ radv_alloc_shader_query_buf(struct radv_cmd_buffer *cmd_buffer)
 }
 
 static void
-radv_begin_tfb_query(struct radv_cmd_buffer *cmd_buffer, uint64_t va, uint32_t index)
+radv_begin_tfb_query(struct radv_cmd_buffer *cmd_buffer, struct radv_query_pool *pool, uint64_t va, uint32_t index)
 {
    struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
    const struct radv_physical_device *pdev = radv_device_physical(device);
@@ -943,12 +968,30 @@ radv_begin_tfb_query(struct radv_cmd_buffer *cmd_buffer, uint64_t va, uint32_t i
 
       radv_update_hw_pipelinestat(cmd_buffer);
 
+      if (pool->uses_emulated_queries) {
+         /* generated prim counter */
+         gfx10_copy_shader_query_gfx(cmd_buffer, true, RADV_SHADER_QUERY_PRIM_GEN_OFFSET(index), va + 32);
+         ac_emit_cp_write_data_imm(cs->b, V_371_MICRO_ENGINE, va + 36, 0x80000000);
+
+         /* written prim counter */
+         gfx10_copy_shader_query_gfx(cmd_buffer, true, RADV_SHADER_QUERY_PRIM_XFB_OFFSET(index), va + 40);
+         ac_emit_cp_write_data_imm(cs->b, V_371_MICRO_ENGINE, va + 44, 0x80000000);
+
+         /* Record that the command buffer needs GDS. */
+         cmd_buffer->queue_state.gds_needed = true;
+
+         if (!cmd_buffer->state.active_emulated_prims_xfb_queries)
+            cmd_buffer->state.dirty |= RADV_CMD_DIRTY_SHADER_QUERY;
+
+         cmd_buffer->state.active_emulated_prims_xfb_queries++;
+      }
+
       emit_sample_streamout(cmd_buffer, va, index);
    }
 }
 
 static void
-radv_end_tfb_query(struct radv_cmd_buffer *cmd_buffer, uint64_t va, uint32_t index)
+radv_end_tfb_query(struct radv_cmd_buffer *cmd_buffer, struct radv_query_pool *pool, uint64_t va, uint32_t index)
 {
    struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
    const struct radv_physical_device *pdev = radv_device_physical(device);
@@ -972,6 +1015,21 @@ radv_end_tfb_query(struct radv_cmd_buffer *cmd_buffer, uint64_t va, uint32_t ind
 
       radv_update_hw_pipelinestat(cmd_buffer);
 
+      if (pool->uses_emulated_queries) {
+         /* generated prim counter */
+         gfx10_copy_shader_query_gfx(cmd_buffer, true, RADV_SHADER_QUERY_PRIM_GEN_OFFSET(index), va + 48);
+         ac_emit_cp_write_data_imm(cs->b, V_371_MICRO_ENGINE, va + 52, 0x80000000);
+
+         /* written prim counter */
+         gfx10_copy_shader_query_gfx(cmd_buffer, true, RADV_SHADER_QUERY_PRIM_XFB_OFFSET(index), va + 56);
+         ac_emit_cp_write_data_imm(cs->b, V_371_MICRO_ENGINE, va + 60, 0x80000000);
+
+         cmd_buffer->state.active_emulated_prims_xfb_queries--;
+
+         if (!cmd_buffer->state.active_emulated_prims_xfb_queries)
+            cmd_buffer->state.dirty |= RADV_CMD_DIRTY_SHADER_QUERY;
+      }
+
       emit_sample_streamout(cmd_buffer, va + 16, index);
    }
 }
@@ -981,7 +1039,7 @@ radv_copy_tfb_query_result(struct radv_cmd_buffer *cmd_buffer, struct radv_query
                            uint32_t query_count, uint64_t dst_va, uint64_t stride, VkQueryResultFlags flags)
 {
    radv_query_shader(cmd_buffer, VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT, pool->bo, first_query * pool->stride,
-                     dst_va, pool->stride, stride, query_count, flags, 0, 0, false);
+                     dst_va, pool->stride, stride, query_count, flags, 0, 0, pool->uses_emulated_queries);
 }
 
 /**
@@ -1796,6 +1854,7 @@ radv_create_query_pool(struct radv_device *device, const VkQueryPoolCreateInfo *
       (pdev->emulate_ngg_gs_query_pipeline_stat &&
        (pool->vk.pipeline_statistics & VK_QUERY_PIPELINE_STATISTIC_GEOMETRY_SHADER_PRIMITIVES_BIT)) ||
       (pdev->use_ngg && pCreateInfo->queryType == VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT) ||
+      (pdev->info.compiler_info.needs_ngg_gs && pCreateInfo->queryType == VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT) ||
       (pdev->emulate_mesh_shader_queries &&
        (pCreateInfo->queryType == VK_QUERY_TYPE_MESH_PRIMITIVES_GENERATED_EXT ||
         pool->vk.pipeline_statistics & VK_QUERY_PIPELINE_STATISTIC_MESH_SHADER_INVOCATIONS_BIT_EXT));
@@ -1828,7 +1887,7 @@ radv_create_query_pool(struct radv_device *device, const VkQueryPoolCreateInfo *
       pool->stride = 8;
       break;
    case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
-      pool->stride = 32;
+      pool->stride = pool->uses_emulated_queries ? RADV_TFB_STRIDE_EMU : RADV_TFB_STRIDE;
       break;
    case VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT:
       if (pool->uses_emulated_queries && pdev->info.gfx_level < GFX11) {
@@ -2128,6 +2187,7 @@ radv_GetQueryPoolResults(VkDevice _device, VkQueryPool queryPool, uint32_t first
       }
       case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT: {
          p_atomic_uint64_t const *src64 = (p_atomic_uint64_t const *)src;
+         const unsigned num_counters = pool->uses_emulated_queries ? 8 : 4;
          uint64_t num_primitives_written = 0;
          uint64_t primitive_storage_needed = 0;
 
@@ -2139,7 +2199,7 @@ radv_GetQueryPoolResults(VkDevice _device, VkQueryPool queryPool, uint32_t first
           */
          do {
             available = 1;
-            for (int j = 0; j < 4; j++) {
+            for (unsigned j = 0; j < num_counters; j++) {
                if (!(p_atomic_read(&src64[j].value) & 0x8000000000000000UL))
                   available = 0;
             }
@@ -2151,8 +2211,13 @@ radv_GetQueryPoolResults(VkDevice _device, VkQueryPool queryPool, uint32_t first
             result = VK_NOT_READY;
 
          if (available) {
-            num_primitives_written = p_atomic_read_relaxed(&src64[3].value) - p_atomic_read_relaxed(&src64[1].value);
-            primitive_storage_needed = p_atomic_read_relaxed(&src64[2].value) - p_atomic_read_relaxed(&src64[0].value);
+            /* The counters of the legacy path, then those of NGG. */
+            for (unsigned j = 0; j < num_counters; j += 4) {
+               num_primitives_written +=
+                  p_atomic_read_relaxed(&src64[j + 3].value) - p_atomic_read_relaxed(&src64[j + 1].value);
+               primitive_storage_needed +=
+                  p_atomic_read_relaxed(&src64[j + 2].value) - p_atomic_read_relaxed(&src64[j + 0].value);
+            }
          }
 
          if (flags & VK_QUERY_RESULT_64_BIT) {
@@ -2535,7 +2600,7 @@ emit_begin_query(struct radv_cmd_buffer *cmd_buffer, struct radv_query_pool *poo
       radv_begin_pipeline_stat_query(cmd_buffer, pool, va);
       break;
    case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
-      radv_begin_tfb_query(cmd_buffer, va, index);
+      radv_begin_tfb_query(cmd_buffer, pool, va, index);
       break;
    case VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT:
       radv_begin_pg_query(cmd_buffer, pool, va, index);
@@ -2569,7 +2634,7 @@ emit_end_query(struct radv_cmd_buffer *cmd_buffer, struct radv_query_pool *pool,
       radv_end_pipeline_stat_query(cmd_buffer, pool, va, avail_va);
       break;
    case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
-      radv_end_tfb_query(cmd_buffer, va, index);
+      radv_end_tfb_query(cmd_buffer, pool, va, index);
       break;
    case VK_QUERY_TYPE_PRIMITIVES_GENERATED_EXT:
       radv_end_pg_query(cmd_buffer, pool, va, index);

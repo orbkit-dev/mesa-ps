@@ -127,6 +127,7 @@ enum radv_meta_object_key_type {
    RADV_META_OBJECT_KEY_QUERY_TIMESTAMP,
    RADV_META_OBJECT_KEY_QUERY_PRIMS_GEN,
    RADV_META_OBJECT_KEY_QUERY_MESH_PRIMS_GEN,
+   RADV_META_OBJECT_KEY_STREAMOUT_ORDERED_ID,
    RADV_META_OBJECT_KEY_BVH_COPY,
    RADV_META_OBJECT_KEY_BVH_COPY_BLAS_ADDRS,
    RADV_META_OBJECT_KEY_BVH_ENCODE,
@@ -150,6 +151,7 @@ enum radv_meta_htile_preserve_flags {
 };
 
 VkResult radv_device_init_meta(struct radv_device *device);
+VkResult radv_device_init_ngg_streamout(struct radv_device *device);
 void radv_device_finish_meta(struct radv_device *device);
 
 void radv_device_init_accel_struct_build_state(struct radv_device *device);

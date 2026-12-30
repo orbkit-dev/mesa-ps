@@ -1745,6 +1745,12 @@ radv_CreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo *pCr
       device->capture_replay_arena_vas = _mesa_hash_table_u64_create(NULL);
    }
 
+   if (pdev->info.ngg_streamout_state_va && device->vk.enabled_features.transformFeedback) {
+      result = radv_device_init_ngg_streamout(device);
+      if (result != VK_SUCCESS)
+         goto fail;
+   }
+
    *pDevice = radv_device_to_handle(device);
    return VK_SUCCESS;
 
