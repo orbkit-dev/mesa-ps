@@ -51,7 +51,7 @@ We also run 1268 selected cases of Khronos' Vulkan test suite on both consoles. 
 | | Pass | Fail | Not supported |
 |---|---|---|---|
 | PS4 | 979 | 1 | 287 |
-| PS5 | 1046 | 29 | 193 |
+| PS5 | 1075 | 0 | 193 |
 
 One more PS4 case passes with a quality warning. The result of every case is in
 [`build-support/orbis/reference`](../build-support/orbis/reference).
@@ -68,7 +68,7 @@ One more PS4 case passes with a quality warning. The result of every case is in
 
 ## What we changed in Mesa
 
-The new files have about 4,000 lines. In Mesa's own files, about 750 lines are added in 52 files. The
+The new files have about 4,250 lines. In Mesa's own files, about 1,000 lines are added in 63 files. The
 changes that matter most:
 
 | Change | Reason |
@@ -77,7 +77,7 @@ changes that matter most:
 | Conditional rendering without `SET_PREDICATION` | The packet hangs the PS4's command processor |
 | Vertex data is read with natural alignment | The PS4 reads wrong data otherwise |
 | Geometry shader rings of 4 MiB | The PS4 ignores the size that the driver sets |
-| Geometry shaders always use NGG | The PS5's GPU needs it |
+| Geometry shaders always use NGG, also for transform feedback | The PS5's GPU needs it |
 | Shader cache with plain files | The default cache could not set the size of its index file |
 | zink draws to a headless surface | A console has a display but no window system |
 
@@ -89,7 +89,6 @@ says why the change is needed.
 
 ## Known limits
 
-- PS5: transform feedback after a geometry shader captures nothing. All 29 failures above are this.
 - PS4: some changes above are workarounds, and the real cause of the hang is not known.
 - PS4: no ray queries.
 
