@@ -918,6 +918,73 @@ read_values_from_4_lanes(nir_builder *b, nir_def *values, unsigned lane_mask)
    return nir_vec(b, per_lane, 4);
 }
 
+/* GFX10 has no atomic that waits for its turn and no registers for the offsets, so the state is in memory:
+ *    struct {
+ *       unsigned next_ordered_id; // of the workgroup whose turn it is
+ *       unsigned bytes_written0;
+ *       unsigned unused;
+ *       unsigned bytes_written1;
+ *       unsigned unused;
+ *       unsigned bytes_written2;
+ *       unsigned unused;
+ *       unsigned bytes_written3;
+ *    };
+ *
+ * The hardware numbers the workgroups of all draws with NGG_WAVE_ID_EN in one sequence, without gaps, and nothing
+ * restarts it. The driver writes the first number. So every such workgroup must take its turn here, even if no buffer
+ * is bound.
+ *
+ * No other workgroup changes the state during the turn. So unlike later generations, this counts only the primitives
+ * that fit, and nothing has to be taken back.
+ */
+static nir_def *
+gfx10_ordered_xfb_counter_add(nir_builder *b, nir_def *state, const nir_xfb_info *info, nir_def *gen_prim[4],
+                              nir_def *prim_stride[4], nir_def *so_buffer[4])
+{
+   nir_def *ordered_id = nir_load_ordered_id_amd(b);
+   nir_def *zero = nir_imm_int(b, 0);
+   nir_def *undef = nir_undef(b, 1, 32);
+   nir_def *offsets[4] = {undef, undef, undef, undef};
+   nir_def *emit_prim[4];
+
+   memcpy(emit_prim, gen_prim, sizeof(emit_prim));
+
+   nir_loop *loop = nir_push_loop(b);
+   {
+      nir_def *next = nir_load_global_amd(b, 1, 32, state, zero, .align_mul = 4,
+                                          .access = ACCESS_COHERENT | ACCESS_VOLATILE);
+      nir_break_if(b, nir_ieq(b, next, ordered_id));
+      ac_nir_sleep(b, 64);
+   }
+   nir_pop_loop(b, loop);
+
+   nir_scoped_memory_barrier(b, SCOPE_DEVICE, NIR_MEMORY_ACQUIRE, nir_var_mem_global);
+
+   u_foreach_bit(buffer, info->buffers_written) {
+      const unsigned stream = info->buffer_to_stream[buffer];
+
+      offsets[buffer] = nir_load_global_amd(b, 1, 32, state, zero, .base = buffer * 8 + 4, .align_mul = 4,
+                                            .access = ACCESS_COHERENT | ACCESS_VOLATILE);
+
+      /* The offset can be larger than the buffer if it comes from the application. */
+      nir_def *remain_size = nir_usub_sat(b, nir_channel(b, so_buffer[buffer], 2), offsets[buffer]);
+      emit_prim[stream] = nir_umin(b, emit_prim[stream], nir_udiv(b, remain_size, prim_stride[buffer]));
+   }
+
+   u_foreach_bit(buffer, info->buffers_written) {
+      nir_def *size = nir_imul(b, emit_prim[info->buffer_to_stream[buffer]], prim_stride[buffer]);
+      nir_store_global_amd(b, nir_iadd(b, offsets[buffer], size), state, zero, .base = buffer * 8 + 4,
+                           .align_mul = 4, .access = ACCESS_COHERENT | ACCESS_VOLATILE);
+   }
+
+   nir_scoped_memory_barrier(b, SCOPE_DEVICE, NIR_MEMORY_RELEASE, nir_var_mem_global);
+
+   nir_store_global_amd(b, nir_iand_imm(b, nir_iadd_imm(b, ordered_id, 1), AC_NGG_LAST_ORDERED_ID_GFX10), state, zero,
+                        .align_mul = 4, .access = ACCESS_COHERENT | ACCESS_VOLATILE);
+
+   return nir_vec(b, offsets, 4);
+}
+
 void
 ac_nir_ngg_build_streamout_buffer_info(nir_builder *b,
                                        nir_xfb_info *info,
@@ -1109,6 +1176,9 @@ ac_nir_ngg_build_streamout_buffer_info(nir_builder *b,
          buffer_offsets = nir_if_phi(b, buffer_offsets, nir_undef(b, 4, 32));
 
          if_invocation_0 = nir_push_if(b, nir_ieq_imm(b, tid_in_tg, 0));
+      } else if (gfx_level < GFX11) {
+         buffer_offsets = gfx10_ordered_xfb_counter_add(b, nir_load_xfb_state_address_gfx12_amd(b), info, gen_prim,
+                                                        prim_stride, so_buffer_ret);
       } else {
          nir_def *ordered_id = nir_load_ordered_id_amd(b);
          buffer_offsets =
@@ -1183,7 +1253,7 @@ ac_nir_ngg_build_streamout_buffer_info(nir_builder *b,
          nir_pop_if(b, if_any_overflow_4_lanes);
 
          if_invocation_0 = nir_push_if(b, nir_ieq_imm(b, tid_in_tg, 0));
-      } else {
+      } else if (gfx_level >= GFX11) {
          nir_if *if_any_overflow = nir_push_if(b, any_overflow);
          nir_xfb_counter_sub_gfx11_amd(b, nir_vec(b, overflow_amount, 4),
                                        /* mask of buffers to update */

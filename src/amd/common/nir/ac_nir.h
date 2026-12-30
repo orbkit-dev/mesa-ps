@@ -19,6 +19,9 @@ extern "C" {
 
 #define AC_MULTIVIEW_MAX_VIEWS 8
 
+/* The ordered ID of NGG streamout starts again at 0 after this one, although its field has 12 bits. */
+#define AC_NGG_LAST_ORDERED_ID_GFX10 1023
+
 enum
 {
    /* SPI_PS_INPUT_CNTL_i.OFFSET[0:4] */
