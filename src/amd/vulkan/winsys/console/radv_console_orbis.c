@@ -37,15 +37,15 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
 /* Tells the system that a frame is complete. It can stop the GPU only there, and it kills a program that it wants to
  * close and that never says so.
  *
- * The next submission then waits until the GPU is idle. So this happens when it is idle anyway, and once a second when
- * it never is. The caller holds the ring's lock. */
+ * The next submission then waits until the GPU is idle, which can cost more than a frame. So this happens when it is idle
+ * anyway, and every five seconds when it never is. The caller holds the ring's lock. */
 static void
 end_frame(bool idle)
 {
    static int64_t last;
    const int64_t now = os_time_get_nano();
 
-   if (!idle && now - last < 1000000000)
+   if (!idle && now - last < 5000000000)
       return;
 
    last = now;
