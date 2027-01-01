@@ -29,7 +29,8 @@
 #define CACHED   ORBIS_KERNEL_WB_ONION
 #define UNCACHED ORBIS_KERNEL_WC_GARLIC
 
-#define LARGEST_ARENA_MIB 1024
+/* A program can have 4350 MiB, and its allocator takes up to 1536 MiB of that. */
+#define LARGEST_ARENA_MIB 2048
 #endif
 
 /* The CPU and the GPU both read and write. */
