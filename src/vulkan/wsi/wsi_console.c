@@ -6,22 +6,32 @@
  * here.
  *
  * The display scans out the images themselves, so nothing is copied. An image goes from the application into a queue. It
- * is flipped when the GPU has finished it, and it is free again when the display has moved on to a later one. Nothing
- * happens in the background: acquiring and presenting move the queue on.
+ * is flipped when the GPU has finished it, and it is free again when the display has moved on to a later one. A thread
+ * waits for the GPU and flips, because an application may draw one frame and then nothing until the user presses a button.
  */
 
 #include "util/log.h"
 #include "util/macros.h"
 #include "util/os_time.h"
+#include "util/u_thread.h"
 #include "vk_util.h"
 #include "wsi_common_private.h"
 #include "wsi_console_display.h"
 
 #define NSEC_PER_MSEC 1000000ull
+/* How long the thread waits for the GPU before it looks whether it has to end. */
+#define FENCE_WAIT    (100 * NSEC_PER_MSEC)
 
 struct wsi_console_swapchain {
    struct wsi_swapchain base;
    struct wsi_console_display *display;
+
+   thrd_t thread;
+   /* Protects everything below, and the display. */
+   mtx_t mutex;
+   /* An image was presented, or the thread has to end. */
+   cnd_t changed;
+   bool stop;
 
    /* An error stays until the application makes a new swapchain. */
    VkResult status;
@@ -85,18 +95,30 @@ wsi_console_get_present_modes(VkIcdSurfaceBase *surface, struct wsi_device *wsi_
    return vk_outarray_status(&out);
 }
 
-/* Gives finished images to the display, and takes back those that it no longer reads. Does not wait. */
-static VkResult
-wsi_console_update(struct wsi_console_swapchain *chain)
+/* Flips the presented images in their order, each when the GPU has finished it. */
+static int
+wsi_console_thread(void *data)
 {
+   struct wsi_console_swapchain *chain = data;
    const struct wsi_device *wsi = chain->base.wsi;
 
-   while (chain->status == VK_SUCCESS && chain->flipped_count < chain->queue_count) {
+   u_thread_setname("wsi flip");
+
+   mtx_lock(&chain->mutex);
+   while (!chain->stop) {
+      if (chain->status != VK_SUCCESS || chain->flipped_count == chain->queue_count) {
+         cnd_wait(&chain->changed, &chain->mutex);
+         continue;
+      }
+
+      /* Only this thread flips, so the image stays the next one while the mutex is free. */
       const uint32_t image = chain->queue[chain->flipped_count];
-      const VkResult result = wsi->WaitForFences(chain->base.device, 1, &chain->base.fences[image], true, 0);
+      mtx_unlock(&chain->mutex);
+      const VkResult result = wsi->WaitForFences(chain->base.device, 1, &chain->base.fences[image], true, FENCE_WAIT);
+      mtx_lock(&chain->mutex);
 
       if (result == VK_TIMEOUT)
-         break;
+         continue;
       else if (result != VK_SUCCESS)
          chain->status = result;
       else if (!wsi_console_display_flip(chain->display, image))
@@ -104,7 +126,15 @@ wsi_console_update(struct wsi_console_swapchain *chain)
       else
          chain->flipped_count++;
    }
+   mtx_unlock(&chain->mutex);
 
+   return 0;
+}
+
+/* Takes back the images that the display no longer reads. Does not wait. The caller has the mutex. */
+static VkResult
+wsi_console_update(struct wsi_console_swapchain *chain)
+{
    if (chain->status != VK_SUCCESS)
       return chain->status;
 
@@ -119,7 +149,19 @@ wsi_console_update(struct wsi_console_swapchain *chain)
    return VK_SUCCESS;
 }
 
-/* Shows what was presented, then stops the scan-out, so that the images can be freed. */
+/* Whether images wait for the GPU or for the screen. */
+static bool
+wsi_console_is_showing(struct wsi_console_swapchain *chain)
+{
+   mtx_lock(&chain->mutex);
+   const bool showing = wsi_console_update(chain) == VK_SUCCESS &&
+                        (chain->flipped_count < chain->queue_count || wsi_console_display_pending(chain->display));
+   mtx_unlock(&chain->mutex);
+
+   return showing;
+}
+
+/* Shows what was presented, then stops the thread and the scan-out, so that the images can be freed. */
 static void
 wsi_console_close(struct wsi_console_swapchain *chain)
 {
@@ -127,14 +169,19 @@ wsi_console_close(struct wsi_console_swapchain *chain)
       return;
 
    const uint64_t deadline = os_time_get_nano() + 2000 * NSEC_PER_MSEC;
-   while (wsi_console_update(chain) == VK_SUCCESS &&
-          (chain->flipped_count < chain->queue_count || wsi_console_display_pending(chain->display))) {
+   while (wsi_console_is_showing(chain)) {
       if (os_time_get_nano() > deadline) {
          mesa_logw("wsi/console: the display did not finish in 2 s");
          break;
       }
       os_time_sleep(500);
    }
+
+   mtx_lock(&chain->mutex);
+   chain->stop = true;
+   cnd_signal(&chain->changed);
+   mtx_unlock(&chain->mutex);
+   thrd_join(chain->thread, NULL);
 
    wsi_console_display_close(chain->display);
    chain->display = NULL;
@@ -156,16 +203,21 @@ wsi_console_acquire_next_image(struct wsi_swapchain *wsi_chain, const VkAcquireN
    const uint64_t start = os_time_get_nano();
 
    while (true) {
+      mtx_lock(&chain->mutex);
       const VkResult result = wsi_console_update(chain);
+      uint32_t image = 0;
+      while (image < chain->base.image_count && chain->busy[image])
+         image++;
+      const bool found = result == VK_SUCCESS && image < chain->base.image_count;
+      if (found)
+         chain->busy[image] = true;
+      mtx_unlock(&chain->mutex);
+
       if (result != VK_SUCCESS)
          return result;
-
-      for (uint32_t i = 0; i < chain->base.image_count; i++) {
-         if (!chain->busy[i]) {
-            chain->busy[i] = true;
-            *image_index = i;
-            return VK_SUCCESS;
-         }
+      if (found) {
+         *image_index = image;
+         return VK_SUCCESS;
       }
 
       if (!info->timeout)
@@ -181,8 +233,10 @@ wsi_console_release_images(struct wsi_swapchain *wsi_chain, uint32_t count, cons
 {
    struct wsi_console_swapchain *chain = container_of(wsi_chain, struct wsi_console_swapchain, base);
 
+   mtx_lock(&chain->mutex);
    for (uint32_t i = 0; i < count; i++)
       chain->busy[images[i]] = false;
+   mtx_unlock(&chain->mutex);
 
    return VK_SUCCESS;
 }
@@ -193,10 +247,14 @@ wsi_console_queue_present(struct wsi_swapchain *wsi_chain, uint32_t image, uint6
 {
    struct wsi_console_swapchain *chain = container_of(wsi_chain, struct wsi_console_swapchain, base);
 
+   mtx_lock(&chain->mutex);
    assert(chain->busy[image] && chain->queue_count < chain->base.image_count);
    chain->queue[chain->queue_count++] = image;
+   cnd_signal(&chain->changed);
+   const VkResult result = wsi_console_update(chain);
+   mtx_unlock(&chain->mutex);
 
-   return wsi_console_update(chain);
+   return result;
 }
 
 static VkResult
@@ -214,6 +272,8 @@ wsi_console_destroy(struct wsi_swapchain *wsi_chain, const VkAllocationCallbacks
    for (uint32_t i = 0; i < chain->base.image_count; i++)
       wsi_destroy_image(&chain->base, &chain->images[i]);
    wsi_swapchain_finish(&chain->base);
+   cnd_destroy(&chain->changed);
+   mtx_destroy(&chain->mutex);
    vk_free(allocator, chain);
 
    return VK_SUCCESS;
@@ -278,6 +338,17 @@ wsi_console_create_swapchain(VkIcdSurfaceBase *surface, VkDevice device, struct 
                                              chain->images[0].row_pitches[0] / 4, image_count, maps);
    if (!chain->display) {
       result = VK_ERROR_INITIALIZATION_FAILED;
+      goto fail;
+   }
+
+   mtx_init(&chain->mutex, mtx_plain);
+   cnd_init(&chain->changed);
+   if (u_thread_create(&chain->thread, wsi_console_thread, chain) != thrd_success) {
+      mesa_loge("wsi/console: no thread for the flips");
+      cnd_destroy(&chain->changed);
+      mtx_destroy(&chain->mutex);
+      wsi_console_display_close(chain->display);
+      result = VK_ERROR_OUT_OF_HOST_MEMORY;
       goto fail;
    }
 
