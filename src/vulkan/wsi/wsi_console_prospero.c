@@ -23,31 +23,12 @@
 #define FLIP_RATE_60HZ       0
 #define FLIP_VSYNC           1
 
-/* The headers do not have these two functions. The fields without a name are not known to have a meaning. */
-struct buffer_attribute {
-   uint32_t unknown00;
-   uint32_t tiling;
-   uint32_t unknown08;
-   uint32_t width;
-   uint32_t height;
-   uint32_t unknown14;
-   uint64_t option;
-   uint64_t format;
-   uint32_t unknown28[10];
-};
-static_assert(sizeof(struct buffer_attribute) == 0x50, "the size that the system writes");
-
+/* What sceVideoOutRegisterBuffers2() takes for each image. */
 struct buffer {
    void *pixels;
    void *compression;
    void *unknown[2];
 };
-
-void sceVideoOutSetBufferAttribute2(struct buffer_attribute *attribute, uint64_t format, uint32_t tiling,
-                                    uint32_t width, uint32_t height, uint64_t option, uint32_t at_30, uint64_t at_28);
-int32_t sceVideoOutRegisterBuffers2(int32_t handle, int32_t set, int32_t first, const struct buffer *buffers,
-                                    int32_t count, const struct buffer_attribute *attribute, int32_t category,
-                                    void *option);
 
 struct wsi_console_display {
    int32_t handle;
@@ -65,7 +46,7 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
                          void *const *images)
 {
    struct buffer buffers[WSI_CONSOLE_MAX_IMAGES] = {0};
-   struct buffer_attribute attribute = {0};
+   uint64_t attribute[10] = {0}; /* 0x50 bytes, which the system fills */
 
    struct wsi_console_display *display = calloc(1, sizeof(*display));
    if (!display)
@@ -81,8 +62,8 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
    for (uint32_t i = 0; i < image_count; i++)
       buffers[i].pixels = images[i];
 
-   sceVideoOutSetBufferAttribute2(&attribute, FORMAT_R8G8B8A8_SRGB, TILING_64K_R_X, width, height, 0, 0, 0);
-   int32_t ret = sceVideoOutRegisterBuffers2(display->handle, 0, 0, buffers, image_count, &attribute, 0, NULL);
+   sceVideoOutSetBufferAttribute2((void *)attribute, FORMAT_R8G8B8A8_SRGB, TILING_64K_R_X, width, height, 0, 0, 0);
+   int32_t ret = sceVideoOutRegisterBuffers2(display->handle, 0, 0, buffers, image_count, (void *)attribute, 0, NULL);
    if (ret < 0) {
       mesa_loge("wsi/console: sceVideoOutRegisterBuffers2: 0x%08x for %u images of %ux%u", (unsigned)ret, image_count,
                 width, height);

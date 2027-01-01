@@ -8,9 +8,20 @@
 #include "wsi_console_display.h"
 
 #include "util/log.h"
+#include "util/macros.h"
 
-#include <orbis/VideoOut.h>
+#include <orbabi/libSceVideoOut.h>
 #include <stdlib.h>
+
+/* The user that every title may open the display for. */
+#define USER_MAIN 0xff
+#define BUS_MAIN  0
+
+#define FORMAT_R8G8B8A8_SRGB 0x80002200
+#define TILING_LINEAR        1
+#define ASPECT_RATIO_16_9    0
+#define FLIP_RATE_60HZ       0
+#define FLIP_VSYNC           1
 
 struct wsi_console_display {
    int32_t handle;
@@ -31,7 +42,7 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
    if (!display)
       return NULL;
 
-   display->handle = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
+   display->handle = sceVideoOutOpen(USER_MAIN, BUS_MAIN, 0, NULL);
    if (display->handle < 0) {
       mesa_loge("wsi/console: sceVideoOutOpen: 0x%08x", (unsigned)display->handle);
       free(display);
@@ -39,9 +50,8 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
    }
 
    /* SRGB says how the display reads the bytes. An UNORM image with encoded values is shown correctly too. */
-   OrbisVideoOutBufferAttribute attribute = {0};
-   sceVideoOutSetBufferAttribute(&attribute, ORBIS_VIDEO_OUT_PIXEL_FORMAT_A8B8G8R8_SRGB,
-                                 ORBIS_VIDEO_OUT_TILING_MODE_LINEAR, ORBIS_VIDEO_OUT_ASPECT_RATIO_16_9, width, height,
+   SceVideoOutBufferAttribute attribute = {0};
+   sceVideoOutSetBufferAttribute(&attribute, FORMAT_R8G8B8A8_SRGB, TILING_LINEAR, ASPECT_RATIO_16_9, width, height,
                                  pitch_in_pixels);
 
    int32_t ret = sceVideoOutRegisterBuffers(display->handle, 0, images, image_count, &attribute);
@@ -52,7 +62,7 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
       return NULL;
    }
 
-   ret = sceVideoOutSetFlipRate(display->handle, ORBIS_VIDEO_OUT_FLIP_60HZ);
+   ret = sceVideoOutSetFlipRate(display->handle, FLIP_RATE_60HZ);
    if (ret < 0)
       mesa_logw("wsi/console: sceVideoOutSetFlipRate: 0x%08x", (unsigned)ret);
 
@@ -62,8 +72,7 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
 bool
 wsi_console_display_flip(struct wsi_console_display *display, uint32_t image)
 {
-   const int32_t ret =
-      sceVideoOutSubmitFlip(display->handle, image, ORBIS_VIDEO_OUT_FLIP_VSYNC, ++display->flips);
+   const int32_t ret = sceVideoOutSubmitFlip(display->handle, image, FLIP_VSYNC, ++display->flips);
    if (ret)
       mesa_loge("wsi/console: sceVideoOutSubmitFlip: 0x%08x", (unsigned)ret);
 
@@ -73,12 +82,9 @@ wsi_console_display_flip(struct wsi_console_display *display, uint32_t image)
 uint32_t
 wsi_console_display_pending(struct wsi_console_display *display)
 {
-   OrbisVideoOutFlipStatus status = {0};
+   const int32_t pending = sceVideoOutIsFlipPending(display->handle);
 
-   if (sceVideoOutGetFlipStatus(display->handle, &status) || status.numFlipPending < 0)
-      return 0;
-
-   return status.numFlipPending;
+   return MAX2(pending, 0);
 }
 
 void

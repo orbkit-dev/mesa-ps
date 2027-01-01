@@ -11,8 +11,8 @@
 #include "util/os_time.h"
 #include "util/u_atomic.h"
 
-#include <orbis/GnmDriver.h>
-#include <orbis/libkernel.h>
+#include <orbabi/libSceGnmDriver.h>
+#include <orbabi/libkernel.h>
 
 /* Sony's address for the tessellation factors. The GPU reads them here even after VGT_TF_MEMORY_BASE is written. */
 #define TESS_FACTOR_VA   0xff0000000ull

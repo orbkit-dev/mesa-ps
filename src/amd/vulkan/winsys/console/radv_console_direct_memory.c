@@ -14,20 +14,18 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifdef __PROSPERO__
-#include <prospero/libkernel.h>
+#include <orbabi/libkernel.h>
 
+#ifdef __PROSPERO__
 #define CACHED   0xc
 #define UNCACHED 0x3
 
 /* A program can have 12 GiB. One 4 GiB window has to hold the arena, and other mappings share that window. */
 #define LARGEST_ARENA_MIB 3072
 #else
-#include <orbis/libkernel.h>
-
 /* Two buses reach the memory: ONION is coherent with the CPU's caches, GARLIC bypasses them. */
-#define CACHED   ORBIS_KERNEL_WB_ONION
-#define UNCACHED ORBIS_KERNEL_WC_GARLIC
+#define CACHED   0
+#define UNCACHED 3
 
 /* A program can have 4350 MiB, and its allocator takes up to 1536 MiB of that. */
 #define LARGEST_ARENA_MIB 2048
