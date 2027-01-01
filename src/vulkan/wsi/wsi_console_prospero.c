@@ -46,7 +46,7 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
                          void *const *images)
 {
    struct buffer buffers[WSI_CONSOLE_MAX_IMAGES] = {0};
-   uint64_t attribute[10] = {0}; /* 0x50 bytes, which the system fills */
+   SceVideoOutBufferAttribute2 attribute = {0};
 
    struct wsi_console_display *display = calloc(1, sizeof(*display));
    if (!display)
@@ -62,8 +62,8 @@ wsi_console_display_open(uint32_t width, uint32_t height, uint32_t pitch_in_pixe
    for (uint32_t i = 0; i < image_count; i++)
       buffers[i].pixels = images[i];
 
-   sceVideoOutSetBufferAttribute2((void *)attribute, FORMAT_R8G8B8A8_SRGB, TILING_64K_R_X, width, height, 0, 0, 0);
-   int32_t ret = sceVideoOutRegisterBuffers2(display->handle, 0, 0, buffers, image_count, (void *)attribute, 0, NULL);
+   sceVideoOutSetBufferAttribute2(&attribute, FORMAT_R8G8B8A8_SRGB, TILING_64K_R_X, width, height, 0, 0, 0);
+   int32_t ret = sceVideoOutRegisterBuffers2(display->handle, 0, 0, buffers, image_count, &attribute, 0, NULL);
    if (ret < 0) {
       mesa_loge("wsi/console: sceVideoOutRegisterBuffers2: 0x%08x for %u images of %ux%u", (unsigned)ret, image_count,
                 width, height);
