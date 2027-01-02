@@ -92,17 +92,18 @@ static VkResult
 sync_wait_many(struct vk_device *device, uint32_t wait_count, const struct vk_sync_wait *waits,
                enum vk_sync_wait_flags flags, uint64_t abs_timeout_ns)
 {
+   struct radv_console_ring *ring = radv_console_get_ring();
    struct radv_console_poll poll;
 
-   if (is_done(wait_count, waits, flags))
-      return VK_SUCCESS;
-
-   radv_console_poll_init(&poll, radv_console_get_ring(), abs_timeout_ns);
-   while (radv_console_poll_again(&poll)) {
-      if (is_done(wait_count, waits, flags))
-         return VK_SUCCESS;
+   radv_console_poll_init(&poll, ring, abs_timeout_ns);
+   while (!is_done(wait_count, waits, flags)) {
+      if (!radv_console_poll_again(&poll))
+         return VK_TIMEOUT;
    }
-   return VK_TIMEOUT;
+
+   if (!(flags & VK_SYNC_WAIT_PENDING))
+      radv_console_ring_report_idle(ring);
+   return VK_SUCCESS;
 }
 
 const struct vk_sync_type radv_console_sync_type = {

@@ -93,6 +93,11 @@ radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, 
 }
 
 void
+radv_console_idle(void)
+{
+}
+
+void
 radv_console_pause(void)
 {
    sched_yield();

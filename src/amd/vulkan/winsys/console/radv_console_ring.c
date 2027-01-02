@@ -118,6 +118,18 @@ radv_console_ring_wait(struct radv_console_ring *ring, uint64_t number, uint64_t
    return false;
 }
 
+void
+radv_console_ring_report_idle(struct radv_console_ring *ring)
+{
+   if (radv_console_ring_completed(ring) != radv_console_ring_submitted(ring))
+      return;
+
+   simple_mtx_lock(&ring->mutex);
+   if (radv_console_ring_completed(ring) == ring->submitted)
+      radv_console_idle();
+   simple_mtx_unlock(&ring->mutex);
+}
+
 bool
 radv_console_ring_begin(struct radv_console_ring *ring)
 {

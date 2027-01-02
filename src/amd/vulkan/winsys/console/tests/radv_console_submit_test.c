@@ -23,7 +23,7 @@ static unsigned failures;
 
 /* What the fake GPU was given. */
 static uint32_t *last;
-static unsigned last_count, submissions, pauses;
+static unsigned last_count, submissions, pauses, idles;
 static bool refuse;
 /* The fence value to write after this many pauses, to finish work while somebody waits. */
 static unsigned finish_after;
@@ -78,6 +78,13 @@ radv_console_pause(void)
    pauses++;
    if (finish_after && !--finish_after)
       *ring.fence = finish_value;
+}
+
+void
+radv_console_idle(void)
+{
+   CHECK(*ring.fence == (uint32_t)ring.submitted);
+   idles++;
 }
 
 bool radv_console_grant(uint64_t va, uint64_t size) { return true; }
@@ -293,6 +300,7 @@ test_syncs(struct radeon_winsys_ctx *ctx)
    CHECK(submit_all(ctx, &cs, 1, NULL, NULL, NULL, 1, &wait_a, 1, &signal_c) == VK_SUCCESS);
    CHECK(!pauses);
    *ring.fence = ring.submitted - 1;
+   idles = 0;
    CHECK(wait_for(a, NULL, 0, 0) == VK_SUCCESS && wait_for(c, NULL, 0, 0) == VK_TIMEOUT);
 
    /* A wait with a timeout ends, and one without ends when the GPU finishes. */
@@ -300,7 +308,9 @@ test_syncs(struct radeon_winsys_ctx *ctx)
    CHECK(wait_for(c, NULL, 0, start + 5000000) == VK_TIMEOUT && os_time_get_nano() >= start + 5000000);
    finish_value = ring.submitted;
    finish_after = 5;
-   CHECK(wait_for(c, NULL, 0, UINT64_MAX) == VK_SUCCESS && !finish_after);
+   CHECK(wait_for(c, NULL, VK_SYNC_WAIT_PENDING, 0) == VK_SUCCESS && !idles);
+   /* The system hears that the GPU is idle from the wait for the last submission, and not before. */
+   CHECK(wait_for(c, NULL, 0, UINT64_MAX) == VK_SUCCESS && !finish_after && idles == 1);
 
    /* An empty submission signals after what was submitted before it. */
    CHECK(type->reset(NULL, a) == VK_SUCCESS && wait_for(a, NULL, 0, 0) == VK_TIMEOUT);

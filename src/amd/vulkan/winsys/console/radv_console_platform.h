@@ -79,6 +79,9 @@ void radv_console_put_back(uint64_t va, uint64_t size, uint64_t phys);
  * writes it. */
 bool radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, uint32_t value);
 
+/* The GPU has finished everything that it was given. The caller holds the ring's lock. */
+void radv_console_idle(void);
+
 /* Give the processor to somebody else for a moment, in a loop that waits for the GPU. */
 void radv_console_pause(void);
 

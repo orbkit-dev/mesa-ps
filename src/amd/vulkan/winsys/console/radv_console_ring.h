@@ -54,6 +54,9 @@ void radv_console_ring_cancel(struct radv_console_ring *ring);
 uint64_t radv_console_ring_submitted(struct radv_console_ring *ring);
 uint64_t radv_console_ring_completed(struct radv_console_ring *ring);
 bool radv_console_ring_wait(struct radv_console_ring *ring, uint64_t number, uint64_t abs_timeout_ns);
+/* Tells the system when the GPU is idle. Otherwise only the next submission would, and a program that waits for its user
+ * makes none. */
+void radv_console_ring_report_idle(struct radv_console_ring *ring);
 
 /* Paces a loop that polls the GPU, and reports when it takes long. An endless wait stays endless, as Vulkan demands. */
 struct radv_console_poll {

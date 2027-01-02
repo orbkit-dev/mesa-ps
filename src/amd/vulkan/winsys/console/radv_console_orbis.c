@@ -34,6 +34,9 @@ radv_console_arena_create(uint64_t private_size, struct radv_console_arena *aren
    return true;
 }
 
+/* Something was submitted since the last frame was ended. Under the ring's lock. */
+static bool frame_is_open;
+
 /* Tells the system that a frame is complete. It can stop the GPU only there, and it kills a program that it wants to
  * close and that never says so.
  *
@@ -45,10 +48,11 @@ end_frame(bool idle)
    static int64_t last;
    const int64_t now = os_time_get_nano();
 
-   if (!idle && now - last < 5000000000)
+   if (!frame_is_open || (!idle && now - last < 5000000000))
       return;
 
    last = now;
+   frame_is_open = false;
    const int32_t err = sceGnmSubmitDone();
    if (err)
       mesa_logw("radv/console: sceGnmSubmitDone: 0x%08x", (unsigned)err);
@@ -76,7 +80,15 @@ radv_console_submit(uint32_t *dwords, unsigned count, volatile uint32_t *fence, 
    const int32_t err = sceGnmSubmitCommandBuffers(1, buffers, sizes, NULL, NULL);
    if (err)
       mesa_loge("radv/console: submission %u was refused: 0x%08x", value, (unsigned)err);
+   else
+      frame_is_open = true;
    return !err;
+}
+
+void
+radv_console_idle(void)
+{
+   end_frame(true);
 }
 
 void
